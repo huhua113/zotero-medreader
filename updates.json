@@ -1,0 +1,19 @@
+{
+  "addons": {
+    "medreader@qk.local": {
+      "updates": [
+        {
+          "version": "1.3.1",
+          "update_link": "https://github.com/huhua113/zotero-medreader/releases/download/v1.3.1/MedReader-1.3.1.xpi",
+          "update_hash": "sha256:82df6b61d117f013163be10def3c9bc4b5ecc0a5d755cc73d8749d7b374845f5",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "10.0",
+              "strict_max_version": "10.0.*"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

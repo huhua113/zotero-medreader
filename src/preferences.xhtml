@@ -1,0 +1,27 @@
+<vbox id="mr-qk-prefs" onload="Zotero.MedReaderQKPrefs.mount(this)">
+  <html:section class="mr-api">
+    <html:h2>硅基流动 · 摘要翻译</html:h2>
+    <html:p>仅使用中国站接口。启用自动翻译后，点开一篇文献会提交标题和摘要，可能产生费用。</html:p>
+    <html:label for="mr-sf">API Key</html:label>
+    <html:input id="mr-sf" type="password" autocomplete="off" spellcheck="false" placeholder="输入硅基流动 API Key"/>
+    <html:div class="mr-row"><html:button id="mr-check" type="button">连接并获取模型</html:button>
+    <html:label><html:input id="mr-clear-sf" type="checkbox"/> 清除密钥</html:label></html:div>
+    <html:label for="mr-model">模型 ID</html:label>
+    <html:input id="mr-model" type="text" autocomplete="off" spellcheck="false"/>
+    <html:select id="mr-list" aria-label="可用模型" hidden="hidden"></html:select>
+    <html:div class="mr-row">
+      <html:label><html:input type="checkbox" id="mr-auto"/> 点开文献自动翻译</html:label>
+      <html:select id="mr-mode" aria-label="默认译文显示"><html:option value="stack">上下双语</html:option><html:option value="pair">左右双语</html:option><html:option value="zh">中文</html:option></html:select>
+    </html:div>
+    <html:h2>EasyScholar · 期刊信息</html:h2>
+    <html:p>按可见期刊名称查询影响因子、JCR 和中科院分区，结果在本机缓存 7 天。</html:p>
+    <html:label for="mr-easy">Secret Key</html:label>
+    <html:input id="mr-easy" type="password" autocomplete="off" spellcheck="false" placeholder="输入 EasyScholar Secret Key"/>
+    <html:div class="mr-row"><html:label><html:input type="checkbox" id="mr-clear-easy"/> 清除密钥</html:label></html:div>
+    <html:div class="mr-foot">
+      <html:button type="button" id="mr-save">保存设置</html:button>
+      <html:span id="mr-result" role="status" aria-live="polite"></html:span>
+    </html:div>
+    <html:p>密钥存入本机密码管理器，已配置的密钥留空即可保留。订阅同步和阅读偏好可在“PubMed 订阅 → 设置”中管理。</html:p>
+  </html:section>
+</vbox>

@@ -1,0 +1,8 @@
+*.xpi
+*.zip
+node_modules/
+tests/*.png
+.DS_Store
+Thumbs.db
+.env*
+*.log

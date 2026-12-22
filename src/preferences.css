@@ -1,0 +1,14 @@
+#mr-qk-prefs .mr-api{display:block;max-width:630px;margin:0 3px;padding:0 4px 15px;font-size:14px;line-height:1.55}
+#mr-qk-prefs .mr-api h2{font-size:16px;font-weight:650;margin:20px 0 5px}
+#mr-qk-prefs .mr-api p{opacity:.8;line-height:1.65;font-size:13px;margin:4px 0 11px}
+#mr-qk-prefs .mr-api>label{font-weight:550;display:block;margin:7px 0 4px}
+#mr-qk-prefs .mr-api>input,#mr-qk-prefs .mr-api>select{display:block;font:inherit;padding:7px 9px;width:100%;margin:4px 0 8px;box-sizing:border-box;border-radius:5px;border:1px solid #8297b090}
+#mr-qk-prefs .mr-api [hidden]{display:none!important}
+#mr-qk-prefs .mr-row,#mr-qk-prefs .mr-foot{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;margin:10px 0}
+#mr-qk-prefs .mr-row select{padding:5px 10px}
+#mr-qk-prefs input[type=checkbox]{vertical-align:middle;accent-color:#226abb}
+#mr-qk-prefs button{font:inherit;cursor:pointer;padding:6px 13px;border-radius:6px;border:1px solid #8297b090}
+#mr-qk-prefs .mr-foot{justify-content:flex-start;border-top:1px solid #8297b050;margin-top:18px;padding-top:13px}
+#mr-qk-prefs #mr-save{color:white;background:#226abb;border-color:#226abb;font-weight:600}
+#mr-qk-prefs #mr-result{font-size:13px;max-width:440px;overflow-wrap:anywhere}
+#mr-qk-prefs #mr-result[data-error="yes"]{color:#c3532b}
