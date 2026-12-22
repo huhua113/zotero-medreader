@@ -25,6 +25,7 @@ var MedReader=function(win,root,C,io,css){
     save:'M4 5h6l2 3h9v12H3V5zM12 11v6m-3-3h6',
     language:'M2 5h12M8 3v2m3 0q-1 9-9 12M5 9q1 4 6 6m1 5 4-11 5 11m-7-4h5',
     pause:'M8 4v16M16 4v16',play:'M6 4l13 8L6 20Z',order:'M3 6h13M3 12h10M3 18h7M18 10v10l-3-3m3 3 3-3',
+    trash:'M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7',
     previous:'M15 5l-7 7 7 7',down:'M5 9l7 7 7-7'
   };
   const icon=(n,filled=false)=>`<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="${filled?'currentColor':'none'}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[n]}"></path></svg>`;
@@ -212,7 +213,7 @@ var MedReader=function(win,root,C,io,css){
       const step=(dir,label,limit)=>`<button type="button" class="quiet move-btn ${dir}" data-act="move-${dir}" data-id="${s.id}" aria-label="${label}" title="${label}" ${limit?'disabled':''}>${icon('down')}</button>`;
       return `<div class="sub-row ${s.id===scope?'current':''}" data-source="${s.id}" data-group="${k}" draggable="true">
       <button type="button" data-act="choose-icon" class="symbol" data-id="${s.id}" title="更换图标 · ${E(s.name)}" aria-label="更换图标 · ${E(s.name)}">${symbol(s,kind)}</button>
-      <button type="button" class="sub-link" title="${E(s.name+(!C.scheduleOf(s,db.prefs).minutes?' · 已暂停':'')+' · 右键设置，拖动排序')}" data-act="scope" data-id="${s.id}"><span>${E(s.name)}</span>
+      <button type="button" class="sub-link" title="${E(s.name+(!C.scheduleOf(s,db.prefs).minutes?' · 已暂停':'')+' · 右键设置或取消订阅，拖动排序')}" data-act="scope" data-id="${s.id}"><span>${E(s.name)}</span>
       ${editing?'':`<b class="${s.error?'bad':''}">${io.imports?.has(s.id)||updating.has(s.id)?'…':s.error?'!':!C.scheduleOf(s,db.prefs).minutes?'Ⅱ':n}</b>`}</button>
       ${editing?step('up','上移',!i)+step('down','下移',i===sources.length-1):''}</div>`;
     }).join('');
@@ -253,7 +254,7 @@ var MedReader=function(win,root,C,io,css){
   }
   function showMenu(e){
     const r=e.target.closest?.('.sub-row');
-    if(!r||!$('#overlay').hidden)return;
+    if(!r||removal||!$('#overlay').hidden)return;
     const src=db.sources.find(s=>s.id===r.dataset.source);if(!src)return;
     e.preventDefault();e.stopPropagation();
     const id=src.id,box=$('#sub-menu'),plan=C.scheduleOf(src,db.prefs),rect=$('#reader').getBoundingClientRect();
@@ -268,11 +269,77 @@ var MedReader=function(win,root,C,io,css){
       ${item('switch-source',plan.minutes?'暂停自动更新':'恢复自动更新',plan.minutes?'pause':'play')}
       <hr>${item('edit-specific','查看或编辑检索式','edit')}
       ${item('choose-icon','更换订阅图标','star')}
-      ${item('order-specific','整理顺序','order')}`);
-    box.hidden=false;
+      ${item('order-specific','整理顺序','order')}
+      <hr>${item('remove','取消订阅…','trash')}`);
+    box.hidden=false;box.scrollTop=0;
     box.style.left=Math.max(6,Math.min(x,rect.width-box.offsetWidth-7))+'px';
     box.style.top=Math.max(6,Math.min(y,rect.height-box.offsetHeight-7))+'px';
     box.querySelector('button')?.focus({preventScroll:true});
+  }
+  // Both entry points confirm the source itself, independent of the selected feed.
+  let removal=null;
+  function askRemove(src){
+    if(removal)return;
+    if(!src||!db.sources.includes(src))throw Error('订阅已变化，请重新选择。');
+    if(draft?.busy)throw Error('正在保存订阅，请稍后重试。');
+    const pane=$('#unsubscribe'),sync=!!io.sync.status().on;
+    removal={src,sync,saving:false};
+    put(pane,`<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="remove-title" aria-describedby="remove-info">
+      <h2 id="remove-title">取消订阅？</h2>
+      <div id="remove-info">
+        <div class="plan-source">${symbol(src,C.sourceIcon(db,src))}<b>${E(src.name)}</b></div>
+        <p>将从 MedReader 移除这条订阅及其检索记录，并停止更新。</p>
+        <p>星标文章、其他订阅中的文献和已存入文库的条目都会保留。${src.kind==='rss'?'Zotero 原生订阅不受影响。':''}</p>
+        ${sync?'<div class="notice warn">已开启同步，其他已连接的电脑也会取消这条订阅。</div>':''}
+      </div>
+      <div id="remove-error" role="alert"></div>
+      <div class="foot bar">${action('keep-source','保留订阅','','plain')}${action('confirm-remove','确认取消订阅','trash','destructive',src.id)}</div>
+    </div>`);
+    pane.hidden=false;
+    $('#unsubscribe [data-act=keep-source]').focus({preventScroll:true});
+  }
+  function dismissRemove(restore=true){
+    if(!removal||removal.saving)return;
+    const id=removal.src.id,pane=$('#unsubscribe');removal=null;
+    pane.hidden=true;pane.replaceChildren();
+    if(restore)(draft?$('#overlay [data-act=remove]'):$('.sub-link[data-id="'+id+'"]'))?.focus({preventScroll:true});
+  }
+  async function confirmRemove(id){
+    const pending=removal;
+    if(!pending||pending.saving||pending.src.id!==id)return;
+    const src=pending.src,index=db.sources.indexOf(src);
+    if(index<0||pending.sync!==!!io.sync.status().on){
+      dismissRemove();throw Error('订阅或同步设置已变化，请重新选择。');
+    }
+    pending.saving=true;
+    const buttons=$$('#unsubscribe button');buttons.forEach(b=>b.disabled=true);
+    const before=db.sidebar,oldPapers=db.papers;
+    db.sources.splice(index,1);
+    if(before){
+      const icons={...before.icons},order={...before.order};
+      delete icons[id];
+      for(const k of ['query','rss'])if(order[k])order[k]=order[k].filter(v=>v!==id);
+      db.sidebar={...before,icons,order};
+    }
+    db.papers={...oldPapers};C.prune(db);
+    try{await persist()}
+    catch(e){
+      if(!db.sources.some(s=>s.id===id))db.sources.splice(index,0,src);
+      db.sidebar=before;
+      for(const key of src.ids)if(oldPapers[key]&&!db.papers[key])db.papers[key]=oldPapers[key];
+      io.sync.capture?.();
+      pending.saving=false;buttons.forEach(b=>b.disabled=false);
+      if(!gone){
+        const warning=$('#remove-error');warning.className='notice warn';
+        warning.textContent='取消订阅未保存。'+(e.message||'请重试。');
+        buttons[0].focus();
+      }
+      return;
+    }
+    if(gone)return;
+    pending.saving=false;dismissRemove(false);close();
+    if(sorting===src.kind&&!db.sources.some(s=>s.kind===sorting))sorting='';
+    content();toast('已取消订阅「'+src.name+'」。');
   }
   function latestInfo(s){
     if(!s.last)return '尚未成功更新';
@@ -664,6 +731,7 @@ var MedReader=function(win,root,C,io,css){
       <div id="feedback" role="status"></div>
       <div class="foot spread">${action('batch-back','返回','back','quiet')}${action('batch-commit','导入所选','plus','primary')}</div>`,true);
     batchRows();
+    if(feeds.length)($('#batch-all:not(:disabled)')||$('#overlay [data-act=dismiss]')).focus({preventScroll:true});
   }
   function batchCount(){
     if(!bulk)return;
@@ -994,12 +1062,9 @@ var MedReader=function(win,root,C,io,css){
     }
     if(act==='commit')return commit();
     if(act==='pause'){const src=draft.src;if(!db.sources.includes(src))throw Error('此订阅刚刚同步，请关闭后重新打开。');close();return toggleSource(src)}
-    if(act==='remove'){
-      const s=draft.src;
-      if(!db.sources.includes(s))throw Error('此订阅刚刚同步，请关闭后重新打开。');
-      if(!win.confirm('取消订阅「'+s.name+'」并删除该检索历史？'+(io.sync.status().on?'该操作会同步到其他电脑。':'')+'星标文章和已入库文献会保留。'))return;
-      db.sources=db.sources.filter(x=>x!==s);C.prune(db);await persist();scope='all';f={};close();content(true);return;
-    }
+    if(act==='remove')return askRemove(id?db.sources.find(s=>s.id===id):draft?.src);
+    if(act==='keep-source')return dismissRemove();
+    if(act==='confirm-remove')return confirmRemove(id);
     if(act==='reset'){f={};content(true);return}
     if(act==='refresh')return refreshAll();
     if(act==='readpage'){
@@ -1031,7 +1096,7 @@ var MedReader=function(win,root,C,io,css){
   function onClick(ev){
     const btn=ev.target.closest('[data-act]');
     if(!btn)return;
-    if(btn.disabled)return;
+    if(btn.disabled||(removal&&!btn.closest('#unsubscribe')))return;
     ev.preventDefault();ev.stopPropagation();
     btn.disabled=true;
     run(btn).catch(error).finally(()=>btn.disabled=false);
@@ -1083,6 +1148,15 @@ var MedReader=function(win,root,C,io,css){
     }
   }
   function onKey(e){
+    if(removal){
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismissRemove()}
+      if(e.key==='Tab'){
+        e.preventDefault();
+        const [keep,confirm]=$$('#unsubscribe button');
+        (root.activeElement===keep?confirm:keep)?.focus();
+      }
+      return;
+    }
     if(menuSource){
       if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();hideMenu(true);return}
       if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
@@ -1122,7 +1196,7 @@ var MedReader=function(win,root,C,io,css){
   const sheet=doc.createElementNS('http://www.w3.org/1999/xhtml','style');sheet.textContent=css;
   put(root,`<div id="reader" lang="zh-CN">
     <aside id="side"></aside><main><div id="toolbar"></div><div id="stream" tabindex="0"></div></main>
-    <section id="right" aria-label="文献摘要"><div class="spread" id="article-tools"></div><div id="article-scroll" tabindex="0"></div></section><div id="sub-menu" role="menu" aria-label="订阅菜单" hidden></div><div id="overlay" hidden></div><div role="status" id="toast" hidden></div>
+    <section id="right" aria-label="文献摘要"><div class="spread" id="article-tools"></div><div id="article-scroll" tabindex="0"></div></section><div id="sub-menu" role="menu" aria-label="订阅菜单" hidden></div><div id="overlay" hidden></div><div id="unsubscribe" hidden></div><div role="status" id="toast" hidden></div>
   </div>`);
   root.prepend(sheet);$('#reader').style.setProperty('--size',db.prefs.fontsize+'px');
   root.addEventListener('click',onClick);root.addEventListener('change',onChange);

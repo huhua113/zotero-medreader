@@ -58,7 +58,7 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
    add('肥胖与体重管理','query','obesity',[2,3,4,8,11]);add('心肾代谢综合征','query','CKM',[0,1,4,5,7,10]);add('胰岛素新进展','query','insulin',[3,9,11]);
    add('指南共识更新（肥胖）','rss','diabetes',[0,1,3,4,7,9,10]);add('KOL-内分泌SH','rss','kidney',[0,6]);add('指南共识更新（糖尿病）','rss','guideline',[1,3,4]);add('关键词：替尔泊肽','rss','tirz',[3,4,6,8]);add('关键词：司美格鲁肽','rss','liver',[2,3,5]);
    db.papers[records[0].id].translation=records[0].translation;
-   const io={db,api:{lookup:async(d,j)=>d.metrics['j:'+j.toLowerCase()],providerID:()=>'siliconflow-cn',translate:async p=>{window.calls.push(p.id);return {source:JSON.stringify([p.title,...p.abstract.map(s=>s.text)]),parts:['双语摘要演示',...sections.map(s=>s[2])],provider:'演示'}}},secret:async()=>'',persist:async()=>{},sync:{status:()=>({on:false,ready:false})},preferencesChanged:()=>view.preferences()};
+   const io={db,api:{lookup:async(d,j)=>d.metrics['j:'+j.toLowerCase()],providerID:()=>'siliconflow-cn',translate:async p=>{window.calls.push(p.id);return {source:JSON.stringify([p.title,...p.abstract.map(s=>s.text)]),parts:['双语摘要演示',...sections.map(s=>s[2])],provider:'演示'}}},secret:async()=>'',persist:async()=>{if(window.failWrite)throw Error('TEST_DISK_WRITE')},sync:{status:()=>({on:false,ready:false})},preferencesChanged:()=>view.preferences()};
 
    const testFolder={key:'TWO',name:'GLP-1',depth:1,path:'肥胖研究 / GLP-1'};
    io.destinations=async()=>({rows:[{key:'ONE',name:'肥胖研究',depth:0,path:'肥胖研究'},testFolder,{key:'THREE',name:'GLP-1',depth:1,path:'糖尿病 / GLP-1',member:true},{key:'FOUR',name:'心肾代谢',depth:0,path:'心肾代谢'}],existing:false});
@@ -70,7 +70,7 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
    window.updateLog=[];io.sync.allowed=()=>false;io.refresh=async s=>{window.updateLog.push({...s.schedule});s.last=Date.now();s.lastFetched=2;s.lastAdded=1;return 1};
    window.calls=[];const view=MedReader(window,root,C,io,css);
    root.querySelector('[data-act=scope][data-id="'+current+'"]').click();
-   window.S={root,view,db};
+   window.S={root,view,db,io};
  },read('reader.css'));
  await page.waitForTimeout(450);
  for(const [w,h] of [[1510,978],[1120,828],[860,755],[692,712]]){
@@ -146,6 +146,66 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
  await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>window.updateLog.length),2);
  console.log('CONTEXT MENU, CUSTOM TIMING, LIMIT VALIDATION, PAUSE, UPDATE AND RESTORE DEFAULTS PASSED');
  console.log('AUTHORS, LEGACY CACHE, FOLDERS, DRAG SORT, ICON SELECTOR, BULK IMPORT PASSED');
+ // Context-menu actions must refer to the right-clicked source, even if another feed is selected.
+ const query=page.locator('.sub-row[data-group="query"]'),activeID=()=>page.locator('.sub-row.current').getAttribute('data-source');
+ const activeBefore=await activeID(), targetID=await target.getAttribute('data-source');
+ const subCount=()=>page.evaluate(()=>window.S.db.sources.length), initialCount=await subCount();
+ const subName=await target.locator('.sub-link span').textContent();
+ const removeMenu=page.locator('#sub-menu [data-act=remove]'),question=page.locator('#unsubscribe [role=alertdialog]');
+ const request=async row=>{await row.locator('.sub-link').click({button:'right'});await removeMenu.click();assert(await question.isVisible())};
+ assert.notEqual(activeBefore,targetID);
+ await openMenu();await page.keyboard.press('End');
+ assert.equal(await page.evaluate(()=>window.S.root.activeElement.dataset.act),'remove');
+ await page.keyboard.press('Enter');await question.waitFor({timeout:1700});
+ assert((await question.textContent()).includes(subName));
+ assert((await question.textContent()).includes('原生订阅不受影响'));
+ assert.equal(await page.evaluate(()=>window.S.root.activeElement.dataset.act),'keep-source');
+ await page.keyboard.press('Escape');assert.equal(await subCount(),initialCount);
+ assert(!(await question.isVisible()));
+ await request(target);await click('keep-source');assert.equal(await subCount(),initialCount);
+ // Cancel while editing and keep unsaved changes.
+ await openMenu();await click('edit-specific');await page.locator('#subname').fill('未保存的名称');
+ await page.locator('#overlay [data-act=remove]').click();await click('keep-source');
+ assert.equal(await page.locator('#subname').inputValue(),'未保存的名称');
+ await page.keyboard.press('Escape');
+ const before=await page.evaluate(()=>{let {db,io}=window.S;
+   io.sync.status=()=>({on:true,ready:true});
+   return {stars:db.stars,saved:db.saved,native:io.feeds(),read:db.read,groups:db.sidebar.order.rss};
+ });
+ await request(target);assert((await question.textContent()).includes('其他已连接的电脑'));
+ await page.screenshot({path:path.join(__dirname,'Unsubscribe.png')});
+ await click('confirm-remove');assert.equal(await subCount(),initialCount-1);
+ assert.equal(await activeID(),activeBefore);
+ const after=await page.evaluate(id=>{let {db,io}=window.S;
+   return {stars:db.stars,saved:db.saved,native:io.feeds(),read:db.read,groups:db.sidebar.order.rss,icon:db.sidebar.icons[id]};
+ },targetID);
+ assert.deepEqual(after,{...before,groups:before.groups.filter(i=>i!==targetID),icon:undefined});
+ assert(!(await page.locator('.sub-row[data-source="'+targetID+'"]').count()));
+ await click('new');await click('batch');
+ assert.equal(await page.locator('#batch-list input:disabled').count(),2);
+ await page.keyboard.press('Escape');
+ // A sync that replaces the target while a question is open must not delete its replacement.
+ await request(rss.first());
+ await page.evaluate(id=>{let {db}=window.S;db.sources=db.sources.map(s=>s.id===id?{...s,name:'更新后的订阅'}:s)},await rss.first().getAttribute('data-source'));
+ await click('confirm-remove');assert.equal(await subCount(),initialCount-1);
+ assert(!(await question.isVisible()));
+ // Active query removal, disk write failure, and starred/shared/unique paper preservation.
+ const fixture=await page.evaluate(id=>{
+  const {db,io}=window.S,src=db.sources.find(x=>x.id===id);
+  for(const k of ['99880011','99880012']){src.ids.push(k);db.papers[k]={...Object.values(db.papers)[0],id:k}}
+  db.stars['99880011']=true;
+  io.sync.status=()=>({on:false,ready:false});
+  window.failWrite=true;
+  return {common:src.ids.find(k=>db.sources.some(x=>x!==src&&x.ids.includes(k))),total:db.sources.length};
+ },activeBefore);
+ await request(query.first());await click('confirm-remove');assert(await page.locator('#remove-error').isVisible());
+ assert.equal(await subCount(),fixture.total);assert(await page.evaluate(()=>!!window.S.db.papers['99880012']));
+ await page.evaluate(()=>{window.failWrite=false});
+ await click('confirm-remove');assert.equal(await subCount(),fixture.total-1);
+ assert.equal(await page.locator('.sub-row.current').count(),0);
+ assert(await page.evaluate(common=>{let d=window.S.db;return !!d.papers[common]&&!!d.papers['99880011']&&!d.papers['99880012']},fixture.common));
+ assert(await page.locator('.entry').count()>0);
+ console.log('RIGHT-CLICK UNSUBSCRIBE: CANCEL, FOCUS, SYNC WARNING, CORRECT TARGET, REIMPORT, DISK FAILURE, STALE SOURCE AND RETENTION PASSED');
  await page.locator('[data-act=settings]').click();assert(await page.locator('#apikey').isVisible());
  console.log('LAYOUT PASSED');
  }finally{await browser.close()}

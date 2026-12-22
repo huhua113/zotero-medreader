@@ -16,7 +16,7 @@ MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具
 
 ## 安装与升级
 
-1. 在 [最新发布页](https://github.com/huhua113/zotero-medreader/releases/latest) 的 **Assets** 中下载 [MedReader-1.3.1.xpi](https://github.com/huhua113/zotero-medreader/releases/download/v1.3.1/MedReader-1.3.1.xpi)，保留 `.xpi` 扩展名，无需解压。
+1. 在 [最新发布页](https://github.com/huhua113/zotero-medreader/releases/latest) 的 **Assets** 中下载 [MedReader-1.3.2.xpi](https://github.com/huhua113/zotero-medreader/releases/download/v1.3.2/MedReader-1.3.2.xpi)，保留 `.xpi` 扩展名，无需解压。
 2. 打开 Zotero，进入 **工具 → 插件**，点击齿轮菜单，选择 **从文件安装插件**，选中下载的 XPI。
 3. 点击 Zotero 右上角的 **PubMed 订阅**。使用 **返回文库** 或 Esc 回到文库。也可从 **工具 → MedReader · PubMed 订阅** 进入。
 
@@ -39,6 +39,7 @@ MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具
 | 把常读的主题放在上面 | 在同一分组内拖动订阅，或点“整理”用上下箭头微调 |
 | 一眼认出指南、药物和专家 | 点击订阅名前的小图标，选择新图标或按名称自动匹配 |
 | 给不同主题设置更新计划 | 右击订阅，点“更新与同步设置”，调整频率、启动时更新和每次读取上限 |
+| 取消订阅 | 右击要移除的订阅，在菜单底部点“取消订阅…”，核对名称后确认。只想暂停时可选择“暂停自动更新” |
 | 快速筛选 | 按期刊、研究类型和发表时间筛选。完整题名、已读标记和进度条帮助定位阅读位置 |
 | 阅读摘要 | 按 PMID 补取 PubMed 可提供的摘要。点“全部作者”可展开署名和可用的机构信息 |
 | 对照翻译 | 支持英文、中文、上下双语和左右双语。配置后可在点开文献时自动翻译 |
@@ -70,6 +71,10 @@ node .\tests\icons.cjs
 构建程序会在仓库根目录输出 XPI。已有同名文件时，可通过 `-Destination` 指向另一个现有目录。可选的界面测试 `node .\tests\reader.cjs` 需要 Playwright 和 Chromium，可通过 `MEDREADER_BROWSER` 指定本机浏览器路径。测试使用模拟数据。
 
 ## 版本记录
+
+**1.3.2** 支持在左栏右击 RSS 或检索式订阅，直接取消订阅。确认前会显示具体名称，默认保留。开启同步时会提示其他电脑也会取消。星标文章、Zotero 文库中的论文及 Zotero 原生订阅均保留。
+
+![右键取消订阅和确认框，使用演示数据](docs/unsubscribe.png)
 
 **1.3.1** 为插件管理器、工具栏及偏好设置加入统一的蓝色书本图标，提供 16 至 256 像素的七种尺寸。保留原插件 ID 和数据格式。已在独立的 Zotero 10.0.11 测试环境中验证安装和工具栏切换。
 

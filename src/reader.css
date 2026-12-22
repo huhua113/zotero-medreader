@@ -135,7 +135,7 @@ dt{color:var(--muted)}dd{text-align:right;font-variant-numeric:tabular-nums}
 .refreshing svg{animation:turn 1.15s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
 .query-inline,.mono,textarea{font:13px/1.65 Consolas,"Microsoft YaHei",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .query-inline{margin:8px 0}.credit{margin-bottom:10px}.credit .link{font-size:12px;color:var(--muted)}
-#overlay{position:absolute;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:#17101550}
+#overlay,#unsubscribe{position:absolute;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:#17101550}
 .dialog{background:var(--paper);padding:23px 26px 0;border:1px solid var(--line);max-height:100%;width:min(520px,100%);overflow:auto;border-radius:13px;box-shadow:0 14px 55px #22111824;overflow-wrap:anywhere}
 .dialog.wide{width:min(690px,100%)}
 .dialog .bar{min-width:0}.bar input:not([type=checkbox]):not([type=date]){flex:1}
@@ -261,4 +261,18 @@ dt{color:var(--muted)}dd{text-align:right;font-variant-numeric:tabular-nums}
  :host{color-scheme:dark}
  #reader{--ink:#e4ebf6;--muted:#acbace;--line:#35404e;--paper:#191f29;--soft:#222b38;--accent:#89c2ff;--wash:#233e5a;--over:#303a4b;--warn:#f5ca9d;--warnbg:#453322;--border:#485a72;--glow:#23364c;--accent-light:#4787c7;--journal:#a2ccff;--readink:#b4c1d3;--star:#ffc572;--if:#95dbd4;--ifbg:#1e4243;--done:#7ddbb8}
  .primary,.switch[aria-checked=true]{background:#226abb;color:white}
+}
+
+#sub-menu [data-act=remove],#sub-menu [data-act=remove] svg{color:#bb303e}
+#sub-menu [data-act=remove]:is(:hover,:focus-visible){background:#fff0f1;color:#9f1c2a}
+#sub-menu [data-act=remove]:is(:hover,:focus-visible) svg{color:inherit}
+#unsubscribe{z-index:15}
+#unsubscribe .plan-source{border-radius:8px;background:var(--soft);padding:11px 13px;margin:16px 0}
+#unsubscribe p{margin:10px 0;line-height:1.65}
+#unsubscribe .foot{justify-content:flex-end;gap:12px;flex-wrap:wrap}
+#unsubscribe .destructive{background:#b42736;color:#fff;border-color:transparent;font-weight:600}
+#unsubscribe .destructive:hover{background:#971d2a}
+@media(prefers-color-scheme:dark){
+ #sub-menu [data-act=remove],#sub-menu [data-act=remove] svg{color:#ff99a2}
+ #sub-menu [data-act=remove]:is(:hover,:focus-visible){background:#44242f;color:#ffb0b7}
 }
