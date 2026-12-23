@@ -12,6 +12,7 @@ var MedPreferences=function(io){
     const msg=(s,err=false)=>{q('result').textContent=s;q('result').dataset.error=err?'yes':'no'};
     const sf=q('sf'),easy=q('easy'),model=q('model'),list=q('list'),auto=q('auto');
     model.value=db.prefs.model;q('mode').value=db.prefs.mode||'stack';auto.checked=!!db.prefs.auto;
+    q('parallel').checked=!!db.prefs.parallel;
     let configured=false,manual=false;
     async function state(){
       const enabled=!!await secret(provider);configured=enabled;
@@ -58,7 +59,7 @@ var MedPreferences=function(io){
       if(a||ca)await secret(provider,ca?'':a);
       if(b||cb)await secret('scholar',cb?'':b);
       sf.value=easy.value='';q('clear-sf').checked=q('clear-easy').checked=false;
-      Object.assign(db.prefs,{model:id,mode:q('mode').value,auto:auto.checked});
+      Object.assign(db.prefs,{model:id,mode:q('mode').value,auto:auto.checked,parallel:q('parallel').checked});
       await io.persist();io.preferencesChanged();await state();
       msg('已保存到本机，阅读器已更新。');
     });

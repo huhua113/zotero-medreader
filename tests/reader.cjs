@@ -77,7 +77,10 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
   await page.setViewportSize({width:w,height:h});await page.waitForTimeout(130);
   const check=await page.evaluate(()=>{const {root}=window.S;const q=k=>root.querySelector(k);return {cols:getComputedStyle(q('#reader')).gridTemplateColumns,over:['#side','main','#stream','#right','#article-scroll','.entry','.entry-title','.side-top'].map(k=>{const e=q(k);return [k,e.scrollWidth-e.clientWidth]}).filter(([k,n])=>n>1),height:q('.side-top').clientHeight,title:q('article h1').textContent===q('.entry-title').textContent}});
   console.log(w,JSON.stringify(check));assert(check.title);
-  if(w===1510)assert.equal(await page.locator('.stack p[lang=zh-CN]').count(),4);
+  if(w===1510){
+    assert.equal(await page.locator('.stack p[lang=zh-CN]').count(),4);
+    assert.equal(await page.locator('.entry.selected .translation-badge').textContent(),'已翻译');
+  }
   if(w===1510||w===1120)await page.screenshot({path:path.join(__dirname,w===1510?'Preview.png':'PreviewSmall.png')});
   if(w===692){
     await page.locator('.entry').nth(1).click();await page.waitForTimeout(450);assert(await page.locator('article').isVisible());await page.locator('.list-back').click();assert(await page.locator('main').isVisible());
@@ -95,6 +98,57 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
  await page.setViewportSize({width:1510,height:978});
  const click=async key=>page.locator('[data-act="'+key+'"]').first().click({timeout:3000});
  const home=async()=>page.locator('.entry').first().click();
+ // Inject a controllable stream. Switching articles or modes must not commit a draft.
+ const held=page.locator('.entry').nth(2),badge=held.locator('.translation-badge');
+ const heldID=await held.getAttribute('data-id');
+ await page.evaluate(()=>{
+   const {db,io}=S;db.prefs.auto=false;
+   window.originalTranslate=io.api.translate;window.attempts=0;
+   io.api.translate=(p,prefs,force,key,progress)=>new Promise((resolve,reject)=>{
+     attempts++;const source=MedCore.translationSource(p);
+     window.draft=()=>progress(['试译标题','包含 <em>原文</em> 的第一句']);
+     window.finish=()=>resolve({source,provider:'演示',parts:['完整标题',...p.abstract.map((_,i)=>'译文 '+i)]});
+     window.interrupt=()=>reject(Error('模拟中断'));
+   });
+ });
+ await held.click();await click('mode-zh');await page.evaluate(()=>draft());
+ assert.equal(await badge.textContent(),'翻译中');
+ assert.equal(await page.locator('article h1').textContent(),'试译标题');
+ assert.equal(await page.locator('.segment p[lang=zh-CN]').first().textContent(),'包含 <em>原文</em> 的第一句');
+ assert.equal(await page.locator('.segment p em').count(),0);
+ assert.equal(await page.evaluate(id=>!!S.db.papers[id].translation,heldID),false);
+ await click('mode-en');await page.evaluate(()=>draft());
+ assert.equal(await page.locator('article [data-part]').count(),0);
+ await click('mode-pair');assert.equal(await page.locator('.pair p[lang=zh-CN]:visible').count(),1);
+ await click('mode-stack');assert.equal(await page.evaluate(()=>attempts),1);
+ await home();const otherTitle=await page.locator('h1').textContent();
+ await page.evaluate(()=>finish());assert.equal(await badge.textContent(),'已翻译');
+ assert.equal(await page.locator('h1').textContent(),otherTitle);
+ await page.evaluate(()=>S.view.reload());assert.equal(await badge.textContent(),'已翻译');
+ await held.click();await click('mode-en');await click('mode-zh');
+ assert.equal(await page.evaluate(()=>attempts),1);assert.equal(await page.locator('h1').textContent(),'完整标题');
+ await click('redo');await page.evaluate(()=>{draft();interrupt()});
+ assert.equal(await badge.textContent(),'已翻译');assert.equal(await page.locator('h1').textContent(),'完整标题');
+ await page.evaluate(id=>{S.db.papers[id].abstract[0].text+=' revised';S.view.reload()},heldID);
+ assert.equal(await badge.textContent(),'');
+ await click('mode-pair');await page.evaluate(()=>{draft();interrupt()});
+ assert.equal(await badge.textContent(),'翻译失败');assert.equal(await page.locator('article [data-part]').count(),0);
+ await click('mode-pair');await page.evaluate(id=>{S.db.papers[id].title+=' new';S.view.reload();finish()},heldID);
+ assert.equal(await badge.textContent(),'');assert.equal(await page.evaluate(id=>MedCore.sameTranslation(S.db.papers[id]),heldID),false);
+ await page.evaluate(id=>{
+   const {db,io,view}=S,p=db.papers[id];
+   p.title=p.title.slice(0,-4);p.abstract[0].text=p.abstract[0].text.slice(0,-8);
+   delete p.translation;io.api.translate=originalTranslate;db.prefs.auto=true;view.reload();
+ },heldID);
+ console.log('TRANSLATION: PARTIAL TEXT, BACKGROUND BADGE, CACHE, MODE CHANGES, RETRY AND STALE RESPONSE PASSED');
+ await page.evaluate(()=>{S.db.prefs.auto=false});
+ await click('settings');assert(!(await page.locator('#parallel').isChecked()));
+ await page.locator('#parallel').check();await click('config');
+ assert(await page.evaluate(()=>S.db.prefs.parallel));
+ await click('settings');assert(await page.locator('#parallel').isChecked());
+ await page.locator('#parallel').uncheck();await click('config');
+ assert(!(await page.evaluate(()=>S.db.prefs.parallel)));
+ await page.evaluate(()=>{S.db.prefs.auto=true});
  await home();await click('authors');
  assert.equal(await page.locator('.person').count(),4);assert.equal(await page.locator('.org-list li').count(),3);
  await page.screenshot({path:path.join(__dirname,'Authors.png')});

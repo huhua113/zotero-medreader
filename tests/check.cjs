@@ -42,7 +42,7 @@ async function check(){
     if(address==='https://api.siliconflow.cn/v1/models?sub_type=chat')return {text:JSON.stringify({data:[{id:d.prefs.model},{id:d.prefs.model},{id:'another/model'}]})};
     assert.equal(address,'https://api.siliconflow.cn/v1/chat/completions');
     const b=JSON.parse(o.body);
-    assert.equal(b.enable_thinking,false);assert.equal(b.stream,false);assert.equal(b.response_format.type,'json_object');assert.equal(b.model,d.prefs.model);
+    assert.equal(b.enable_thinking,false);assert.equal(b.stream,true);assert.equal(b.response_format.type,'json_object');assert.equal(b.model,d.prefs.model);
     assert.deepEqual(JSON.parse(b.messages[1].content).segments,[p.title,p.abstract[0].text]);
     return {text:JSON.stringify({choices:[{message:{content:JSON.stringify({translations:['示例研究',p.translation?'共 245 次访视。':'共 246 次访视。']})}}]})};
   }});

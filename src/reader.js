@@ -7,7 +7,13 @@ var MedReader=function(win,root,C,io,css){
   let scope='all',f={},shown=24,active='',visible=[],gone=false,metricTimer,toastTimer,modalID=0;
   let opened='',transTimer,filtersOpen=false;
   let draft=null,rankTicket=0,refreshing=false,seed=0;
-  const modes=new Map(),errors=new Map(),busy=new Set(),failedRanks=new Map();
+  const modes=new Map(),errors=new Map(),failedRanks=new Map();
+  // Keep drafts in memory across reader windows. Never store them in db.
+  const {jobs,listeners}=io.translations||{jobs:new Map(),listeners:new Set()};
+  function translationJob(p){
+    const job=jobs.get(p.id);
+    return job&&job.source===C.translationSource(p)?job:null;
+  }
   const icons={
     rss:'M4 5a15 15 0 0 1 15 15M4 11a9 9 0 0 1 9 9M6 19a1 1 0 1 1-2 0 1 1 0 0 1 2 0',
     plus:'M5 12h14M12 5v14',close:'M5 5l14 14M5 19 19 5',check:'M4 12l5 5L20 6',
@@ -484,25 +490,36 @@ var MedReader=function(win,root,C,io,css){
       ${s?.error?`<div class="notice warn">${E(s.error)}</div>`:''}`);
   }
 
-  function abstract(p,mode){
-    const t=C.sameTranslation(p)?p.translation:null;
-    if(!t)mode='en';
+  function abstract(p,mode,t){
     if(!p.abstract.length)return `<div class="notice">PubMed 记录中暂无摘要。${action('pub','在 PubMed 查看','send','link',p.id)}</div>`;
     return p.abstract.map((seg,i)=>{
       const raw=seg.label,zh=sections[raw.toLowerCase()]||raw;
       const head=raw?(mode==='en'?raw:mode==='zh'?zh:raw.toLowerCase()===zh.toLowerCase()?raw:raw+' / '+zh):'摘要';
-      const en=`<p lang="en">${E(seg.text)}</p>`,cn=`<p lang="zh-CN">${E(t?.parts[i+1])}</p>`;
+      const part=t?.parts[i+1];
+      const en=`<p lang="en">${E(seg.text)}</p>`,cn=`<p lang="zh-CN" data-part="${i+1}" ${part?'':'hidden'}>${E(part)}</p>`;
       return `<section class="segment"><div class="spread"><h3>${E(head)}</h3>
         ${mode==='zh'?action('align','','language','quiet tiny',p.id,'对照这一段的原文'):''}</div>
-        <div class="${mode}">${mode==='en'?en:mode==='zh'?cn+`<div class="original" hidden>${en}</div>`:en+cn}</div></section>`;
+        <div class="${mode}">${mode==='en'?en:mode==='zh'?cn+`<div class="original" ${part?'hidden':''}>${en}</div>`:en+cn}</div></section>`;
     }).join('');
   }
 
   const journalKey=p=>'j:'+(p.journal||'').trim().toLowerCase();
   const impactText=r=>'IF '+(r?.impact||'—');
+  function translationError(p){
+    const error=errors.get(p.id);
+    return error&&error.source===C.translationSource(p)?error.message:'';
+  }
+  function translationBadge(p){
+    if(translationJob(p))return ['pending','翻译中'];
+    if(C.sameTranslation(p))return ['ready',!p.abstract.length?'标题已译':p.partial?'节选已译':'已翻译'];
+    if(translationError(p))return ['failed','翻译失败'];
+    return ['',''];
+  }
+  const entryLabel=(p,label)=>(db.read[p.id]?'已读，':'未读，')+(label?label+'，':'')+p.title;
   function itemHTML(p){
     const id=p.id,read=!!db.read[id],selected=active===id,r=db.metrics[journalKey(p)];
-    return `<button type="button" data-act="open" data-id="${id}" class="entry ${selected?'selected':''} ${read?'seen':''}" aria-current="${selected}" aria-label="${E((read?'已读，':'未读，')+p.title)}">
+    const [status,label]=translationBadge(p);
+    return `<button type="button" data-act="open" data-id="${id}" class="entry ${selected?'selected':''} ${read?'seen':''}" aria-current="${selected}" aria-label="${E(entryLabel(p,label))}">
       <span class="entry-top"><span class="marker" title="${read?'已读':'未读'}">${read?icon('check'):''}</span>
         <span class="pub-name" title="${E(p.journal)}">${E(p.abbr||p.journal||'PubMed')}</span>
         <span class="entry-if" title="${r?.impact?'EasyScholar '+E(r.year||''):'请在设置中配置 EasyScholar，缺失指标以横线表示'}">${E(impactText(r))}</span>
@@ -510,6 +527,7 @@ var MedReader=function(win,root,C,io,css){
       <span class="entry-title">${E(p.title||'PMID '+id)}</span>
       <span class="entry-bottom">
         <span class="reading">${read?'已读':'未读'}</span>
+        <span class="translation-badge" data-status="${status}">${label}</span>
         ${db.stars[id]?`<span class="fav">${icon('star',true)} 已收藏</span>`:''}
         ${db.saved[id]?'<span>已入库</span>':''}
         <span class="kind">${E(tn(p.types.find(k=>!['Journal Article','Multicenter Study'].includes(k)&&!k.startsWith('Research Support'))||''))}</span>
@@ -527,13 +545,14 @@ var MedReader=function(win,root,C,io,css){
       ${hint?`<span class="metric-message">${E(hint)}</span>${msg?action('settings','设置 API','','link'):''}`:''}</div>`;
   }
   function paper(p){
-    const id=p.id,t=C.sameTranslation(p)?p.translation:null;
+    const id=p.id,job=translationJob(p),t=job||(C.sameTranslation(p)?p.translation:null);
     const mode=t?(modes.get(id)||db.prefs.mode||'stack'):'en';
     const vol=(p.volume||'')+(p.issue?'('+p.issue+')':'')+(p.pages?' · '+p.pages:'');
     const types=p.types.filter(k=>!['Journal Article','Multicenter Study'].includes(k)&&!k.startsWith('Research Support'));
     const modesBar=Object.entries(modeNames).map(([k,v])=>action('mode-'+k,v,'',mode===k?'on':'',id)).join('');
-    return `<h1 lang="${mode==='zh'?'zh-CN':'en'}">${E(mode==='zh'?t.parts[0]:p.title)}</h1>
-      ${t&&['stack','pair'].includes(mode)?`<div class="subtitle">${E(t.parts[0])}</div>`:''}
+    const zhTitle=mode==='zh'&&t.parts[0];
+    return `<h1 lang="${zhTitle?'zh-CN':'en'}" ${mode==='zh'?'data-part="0"':''}>${E(zhTitle||p.title)}</h1>
+      ${t&&['stack','pair'].includes(mode)?`<div class="subtitle" lang="zh-CN" data-part="0" ${t.parts[0]?'':'hidden'}>${E(t.parts[0])}</div>`:''}
       <div class="authors">${authorPanel(p)}</div>
       <div class="publication"><strong>${E(p.journal||p.abbr||'PubMed')}</strong>
         ${p.journal&&p.abbr&&p.journal!==p.abbr?`<em>(${E(p.abbr)})</em>`:''}
@@ -546,10 +565,10 @@ var MedReader=function(win,root,C,io,css){
         <button role="switch" title="点击文献自动翻译" aria-label="自动翻译摘要" aria-checked="${!!db.prefs.auto}" class="switch" data-act="auto"></button><span class="auto-label">自动翻译</span></div>
         <div class="tabs modes">${modesBar}</div></div>
       ${p.partial?`<div class="notice warn">RSS 摘要可能不全。${action('reload-paper','补全摘要','reload','link',id)}</div>`:''}
-      ${busy.has(id)?'<div class="notice" role="status">正在翻译标题与摘要…</div>':''}
-      ${errors.has(id)?`<div class="notice warn">${E(errors.get(id))} ${action('settings','翻译设置','','link')}</div>`:''}
-      ${t&&mode!=='en'?`<div class="translation-note">机器翻译 · ${E(t.provider)}${t.changed?' · 数字格式或数值有变化，请对照原文核实':''} ${action('redo','重新翻译','','link',id)}</div>`:''}
-      ${abstract(p,mode)}
+      ${job?'<div class="notice" role="status">正在翻译 · 译文尚未完成，请对照原文</div>':''}
+      ${translationError(p)?`<div class="notice warn">${E(translationError(p))} ${action('settings','翻译设置','','link')}</div>`:''}
+      ${t&&!job&&mode!=='en'?`<div class="translation-note">机器翻译 · ${E(t.provider)}${t.changed?' · 数字格式或数值有变化，请对照原文核实':''} ${action('redo','重新翻译','','link',id)}</div>`:''}
+      ${abstract(p,mode,t)}
       <div class="credit spread">${action('policies','NCBI 使用条款与版权声明','','link')}${action('pub','PubMed 原文','send','link',id)}</div>`;
   }
   function actions(p){
@@ -665,11 +684,11 @@ var MedReader=function(win,root,C,io,css){
   }
   function autoTranslate(id){
     win.clearTimeout(transTimer);
-    if(!id||!db.prefs.auto||busy.has(id)||!db.papers[id]||C.sameTranslation(db.papers[id]))return;
+    if(!id||!db.prefs.auto||!db.papers[id]||translationJob(db.papers[id])||C.sameTranslation(db.papers[id]))return;
     if(modes.get(id)==='en')return;
     transTimer=win.setTimeout(()=>{
       if(!gone&&opened===id&&active===id&&db.prefs.auto&&modes.get(id)!=='en')showMode(id,db.prefs.mode||'stack').catch(error);
-    },350);
+    },200);
   }
   async function openPaper(id,keys=false){
     if(!id||!db.papers[id])return;
@@ -697,19 +716,59 @@ var MedReader=function(win,root,C,io,css){
     if(opened)autoTranslate(opened);
   }
 
+  function translationUpdate(id,progress,message){
+    const p=db.papers[id];
+    if(gone||!p)return;
+    if(progress){
+      if(active!==id||modes.get(id)==='en')return;
+      const job=translationJob(p);
+      if(!job)return;
+      // Keep the scroll position, selection, and expanded author panel intact.
+      for(const node of $$('article [data-part]')){
+        const part=job.parts[Number(node.dataset.part)];
+        if(!part||(node.textContent===part&&!node.hidden))continue;
+        if(node.hidden&&node.nextElementSibling?.classList.contains('original'))node.nextElementSibling.hidden=true;
+        node.hidden=false;node.lang='zh-CN';node.textContent=part;
+      }
+      return;
+    }
+    if(message)errors.set(id,{message,source:C.translationSource(p)});else errors.delete(id);
+    const el=$('.entry[data-id="'+id+'"]');
+    if(el){
+      const badge=el.querySelector('.translation-badge'),[status,label]=translationBadge(p);
+      badge.dataset.status=status;badge.textContent=label;
+      el.setAttribute('aria-label',entryLabel(p,label));
+    }
+    repaint(id);
+  }
+  function notifyTranslation(id,progress=false,message=''){
+    for(const render of listeners)render(id,progress,message);
+  }
   async function showMode(id,mode,force=false){
-    let p=db.papers[id];if(!p)return;
+    const p=db.papers[id];if(!p)return;
     win.clearTimeout(transTimer);modes.set(id,mode);
-    if(mode==='en'){errors.delete(id);repaint(id);return}
-    if(!force&&C.sameTranslation(p)){repaint(id);return}
-    if(busy.has(id))return;
-    busy.add(id);errors.delete(id);repaint(id);
+    if(mode==='en'){translationUpdate(id,false,'');return}
+    if(translationJob(p)||(!force&&C.sameTranslation(p))){repaint(id);return}
+    const job={source:C.translationSource(p),parts:[]};
+    jobs.set(id,job);notifyTranslation(id);
+    let message='',complete=false;
     try{
-      const translation=await api.translate(p,db.prefs,force);
-      if(db.papers[id])db.papers[id].translation=translation;
-      await persist();
-    }catch(e){errors.set(id,e.message)}
-    finally{busy.delete(id);if(!gone)repaint(id)}
+      const translation=await api.translate(p,db.prefs,force,'',parts=>{
+        if(jobs.get(id)!==job)return;
+        job.parts=parts;notifyTranslation(id,true);
+      });
+      const current=db.papers[id];
+      if(!current||translationJob(current)!==job)return;
+      if(!C.sameTranslation({...current,translation}))throw Error('未收到完整译文，请重试。');
+      current.translation=translation;complete=true;
+    }catch(e){message=e.message}
+    finally{
+      if(jobs.get(id)===job){
+        jobs.delete(id);
+        notifyTranslation(id,false,db.papers[id]&&C.translationSource(db.papers[id])===job.source?message:'');
+      }
+    }
+    if(complete)await persist().catch(e=>notifyTranslation(id,false,e.message));
   }
 
   const examples=['(semaglutide[tiab] OR "GLP-1"[tiab]) AND ("chronic kidney disease"[tiab] OR kidney[tiab])','obesity[tiab] AND randomized controlled trial[pt]','(icodec[tiab] OR efsitora[tiab]) AND diabetes[tiab]'];
@@ -891,6 +950,8 @@ var MedReader=function(win,root,C,io,css){
       <div id="sf-result" role="status"></div>
       <p class="help">获取模型只验证连接。试译会发送一条固定英文例句。正式翻译时发送标题和摘要，按所选模型计费。启用后点开文献即发送标题和摘要，快速切换时仅提交停留的文献。</p>
       <label class="bar"><input type="checkbox" id="auto" ${p.auto?'checked':''}>点开文献自动翻译（可能计费）</label>
+      <label class="bar"><input type="checkbox" id="parallel" ${p.parallel?'checked':''}>长摘要并行翻译</label>
+      <p class="help">对适合分段的长摘要同时发送两次请求，可能增加费用。单段摘要仍逐步显示译文。</p>
       <label class="field"><span>默认译文显示</span><select id="translation-mode">${[['stack','上下双语'],['pair','左右双语'],['zh','中文']].map(a=>option(...a,p.mode||'stack')).join('')}</select></label>
       ${syncSection()}
       <div class="config-title spread">阅读偏好${action('copy-all','复制全部检索式','copy','link')}</div><div class="columns">
@@ -905,7 +966,7 @@ var MedReader=function(win,root,C,io,css){
   }
   function configValues(){
     const val=k=>$('#'+k).value.trim();
-    return {...db.prefs,model:val('model'),mode:val('translation-mode'),auto:$('#auto').checked,interval:+val('interval'),limit:+val('limit'),fontsize:+val('fontsize')};
+    return {...db.prefs,model:val('model'),mode:val('translation-mode'),auto:$('#auto').checked,parallel:$('#parallel').checked,interval:+val('interval'),limit:+val('limit'),fontsize:+val('fontsize')};
   }
   async function keyStatus(){
     const m=modalID,token=++seed,el=$('#apikey');if(!el)return;
@@ -1086,7 +1147,10 @@ var MedReader=function(win,root,C,io,css){
     if(act==='confirm-save')return saveToFolder();
     if(act==='reload-paper'){
       const rec=(await api.details([id])).find(r=>r.id===id);if(!rec)throw Error('PubMed 暂未返回这篇文献。');
-      if(!db.papers[id])return;db.papers[id]=rec;await persist();content();if(id===opened)autoTranslate(id);return;
+      if(!db.papers[id])return;
+      rec.translation=db.papers[id].translation;
+      if(!C.sameTranslation(rec))delete rec.translation;
+      db.papers[id]=rec;await persist();content();if(id===opened)autoTranslate(id);return;
     }
   }
   function changeRSS(value){
@@ -1216,6 +1280,7 @@ var MedReader=function(win,root,C,io,css){
   rail.addEventListener('drop',dragTarget);
   rail.addEventListener('dragend',dragEnd);
   content(true);
+  listeners.add(translationUpdate);
   win.addEventListener('resize',visibleMetrics);
-  return {reload:()=>{if(!gone)content()},preferences,destroy(){gone=true;win.removeEventListener('pointerdown',outsideMenu,true);win.removeEventListener('resize',visibleMetrics);[metricTimer,transTimer,toastTimer,seedTimer].forEach(n=>win.clearTimeout(n))}};
+  return {reload:()=>{if(!gone)content()},preferences,destroy(){gone=true;listeners.delete(translationUpdate);win.removeEventListener('pointerdown',outsideMenu,true);win.removeEventListener('resize',visibleMetrics);[metricTimer,transTimer,toastTimer,seedTimer].forEach(n=>win.clearTimeout(n))}};
 };

@@ -213,7 +213,7 @@ var MedCore = (function () {
     return !!(plan.next&&(now>=plan.next||start&&plan.startup));
   }
   function blank(){
-    return {format:1,sources:[],papers:{},read:{},stars:{},saved:{},metrics:{},prefs:{model:'deepseek-ai/DeepSeek-V4-Flash',auto:false,mode:'stack',interval:6,fontsize:17,limit:100}};
+    return {format:1,sources:[],papers:{},read:{},stars:{},saved:{},metrics:{},prefs:{model:'deepseek-ai/DeepSeek-V4-Flash',auto:false,parallel:false,mode:'stack',interval:6,fontsize:17,limit:100}};
   }
   const pick=s=>({kind:s.kind,url:s.url||'',term:s.term||'',web:s.web||'',name:s.name||'',origin:s.origin||'',filters:s.filters||[],at:s.changed||Date.now()});
   function saveSource(db,prev,res,name){
@@ -251,9 +251,14 @@ var MedCore = (function () {
       (!filters.journal||p.journal===filters.journal)&&(!filters.type||p.types.includes(filters.type))&&
       (!filters.since||(p.date&&(p.date+'-01-01').slice(0,10)>=filters.since))&&
       (!filters.until||(p.date&&(p.date+'-01-01').slice(0,10)<=filters.until))&&
-      (!filters.text||[p.id,p.title,p.journal,p.doi,p.abbr,p.translation?.parts?.[0],...p.creators.map(c=>c.name||c.first+' '+c.last)].join(' ').toLowerCase().includes(filters.text.toLowerCase())));
+      (!filters.text||[p.id,p.title,p.journal,p.doi,p.abbr,sameTranslation(p)?p.translation.parts[0]:'',...p.creators.map(c=>c.name||c.first+' '+c.last)].join(' ').toLowerCase().includes(filters.text.toLowerCase())));
     return out.sort((a,b)=>(b.date||b.added||'').localeCompare(a.date||a.added||'')||Number(b.id)-Number(a.id));
   }
-  function sameTranslation(p){return p.translation?.source===JSON.stringify([p.title,...p.abstract.map(s=>s.text)])&&p.translation?.parts?.length===p.abstract.length+1}
-  return {PUB,EU,clean,safeText,validID,pubURL,input,searchURL,rss,papers,ranks,blank,pick,saveSource,merge,prune,list,sameTranslation,authorName,authorText,orcid,collectionPaths,badgeNames,sourceIcon,orderedSources,moveSource,feedChoices,importFeeds,validSchedule,scheduleOf,due};
+  const translationSource=p=>JSON.stringify([p.title,...p.abstract.map(s=>s.text)]);
+  function sameTranslation(p){
+    const t=p.translation;
+    return !!t&&Array.isArray(t.parts)&&t.parts.length===p.abstract.length+1&&
+      t.parts.every(s=>typeof s==='string'&&s.trim())&&t.source===translationSource(p);
+  }
+  return {PUB,EU,clean,safeText,validID,pubURL,input,searchURL,rss,papers,ranks,blank,pick,saveSource,merge,prune,list,sameTranslation,translationSource,authorName,authorText,orcid,collectionPaths,badgeNames,sourceIcon,orderedSources,moveSource,feedChoices,importFeeds,validSchedule,scheduleOf,due};
 })();

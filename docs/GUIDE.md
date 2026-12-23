@@ -1,11 +1,13 @@
-# MedReader 1.3.2 使用指南
+# MedReader 1.4.0 使用指南
 
-适用于 Zotero 10.0.x 桌面版。左栏选择订阅，中栏展示完整英文标题、期刊、影响因子、日期和已读状态，右栏显示选中文献的标题、摘要及期刊分区。点开文章后自动记为已读，配置硅基流动后可自动翻译。
+适用于 Zotero 10.0.x 桌面版。左栏选择订阅，中栏展示完整英文标题、期刊、影响因子、日期、已读和翻译状态，右栏显示选中文献的标题、摘要及期刊分区。点开文章后自动记为已读，配置硅基流动后可自动翻译。
 
 ### 快速找到新功能
 
 | 任务 | 在哪里操作 |
 |---|---|
+| 查看翻译进度 | 中栏标题下方显示“翻译中”，完整译文到齐后出现绿色“已翻译” |
+| 加快多段长摘要翻译 | 在“Zotero 设置 → MedReader”或阅读器设置中勾选“长摘要并行翻译”并保存 |
 | 移除订阅 | 右击左栏订阅 → 取消订阅… → 核对订阅名 → 确认取消订阅 |
 | 单独设刷新频率和篇数 | 右键一条订阅，选择“更新与同步设置” |
 | 批量添加现有订阅 | “添加订阅 → 批量导入”中勾选多条或全选 |
@@ -16,7 +18,7 @@
 
 ## 1　安装与第一次使用
 
-1. 从 [GitHub Releases](https://github.com/huhua113/zotero-medreader/releases/latest) 的 Assets 下载 MedReader-1.3.2.xpi，保留扩展名。源码 ZIP 用于开发。
+1. 从 [GitHub Releases](https://github.com/huhua113/zotero-medreader/releases/latest) 的 Assets 下载 MedReader-1.4.0.xpi，保留扩展名。源码 ZIP 用于开发。
 2. 在 Zotero 的“工具 → 插件”中，将 XPI 拖进插件窗口，或在齿轮菜单选择“从文件安装插件”。按提示确认。
 3. 点击 Zotero 右上角的“PubMed 订阅”，也可用“工具 → MedReader · PubMed 订阅”。
 4. 在首页点击“添加订阅”或“输入检索式”，填入下面的例子。点击“预览”，核对结果后再“确认订阅”。
@@ -94,6 +96,16 @@ AND ("chronic kidney disease"[Title/Abstract] OR kidney[Title/Abstract])
 
 启用后点击标题或用前后翻篇按钮选择文献，插件会在短暂停留后把所选文献的标题和摘要发送给硅基流动。自动翻译会按模型用量计费。切换订阅时的首篇预览和列表滚动都不会发起翻译请求。译文用于辅助阅读，核对药名、剂量、否定词、效应值和区间时以原文为准。数字提示只能发现部分差异。
 
+### 边译边读
+
+点击“中文”“上下双语”或“左右双语”可立即发起翻译。自动翻译会等当前选中条目停留约 0.2 秒。一般会先显示译出的标题，然后逐步显示摘要。模型速度、服务限流和代理缓冲会影响等待时间。还在生成的译文可能缺少后半句，请在译文完成后再核对数字和结论。
+
+- **翻译中** 表示已提交或正在排队。此时切换显示方式会继续使用同一次翻译。切到其他文章后，原条目仍可完成。插件最多同时处理两次翻译请求。
+- **已翻译** 表示当前标题和完整摘要的对应译文都已收到。切换为英文或重新打开阅读器，标记仍保留。仅有标题或 RSS 节选时会显示“标题已译”或“节选已译”。
+- **翻译失败** 时可再次点击中文或双语模式重试。收到的半篇译文不会写入缓存。重新翻译失败时优先保留原有有效译文。原文随 PubMed 更新后，旧译文不再显示为已完成。
+
+**长摘要并行翻译** 默认关闭。开启后，正文总长至少 1,200 个字符、有 2 至 23 段且长度适合拆分时，插件沿原有段落分成两组请求，并按原顺序显示。第二组也会收到题名作为上下文。两次请求可能增加输入费用，术语翻译也可能有差异。只有一段的摘要会继续流式翻译，不拆句。遇到频率限制时，可关闭此选项。
+
 ### EasyScholar
 
 前往 [EasyScholar 控制台](https://www.easyscholar.cc/console/query) 获取 Secret Key，填入“Zotero 设置 → MedReader → EasyScholar”，再点“保存设置”。它与硅基流动的 API Key 相互独立。阅读器按中栏当前可见的期刊以及所选论文的期刊名称查询。同刊去重，结果缓存 7 天。右侧期刊指标旁的刷新图标可重查。未配置密钥或接口没有提供影响因子时，中栏显示“IF —”。
@@ -120,7 +132,7 @@ AND ("chronic kidney disease"[Title/Abstract] OR kidney[Title/Abstract])
 
 ### 第一次连接
 
-1. 在有订阅的电脑上安装 1.3.2。同一插件 ID 可从 1.0.1、1.2.0、1.3.0 或 1.3.1 直接升级，原有检索式会从原配置中读取。建议先用“设置 → 复制全部检索式”留一份备份。
+1. 在有订阅的电脑上安装 1.4.0。同一插件 ID 可从 1.0.1、1.2.0 或 1.3.x 直接升级，原有检索式会从原配置中读取。建议先用“设置 → 复制全部检索式”留一份备份。
 2. 在 Zotero 的“设置 → 同步”登录个人账号，启用自动同步，确认“我的文库”参与数据同步。等待 Zotero 的首次同步完成。
 3. 进入“PubMed 订阅 → 设置 → 跨设备同步”，勾选“随 Zotero 账号同步”，点“保存设置”并确认。等 Zotero 工具栏的同步图标完成本轮传输。
 4. 在其他电脑分别安装同一版本，用同一 Zotero 账号完成文库同步。每台电脑都要在 MedReader 里开启一次。无需注册插件账号或另填 Zotero 密钥。请使用各自的配置目录，避免复制第一台电脑的 `medreader-v1.json`，其中含有设备标识。
@@ -176,6 +188,7 @@ AND ("chronic kidney disease"[Title/Abstract] OR kidney[Title/Abstract])
 
 ```powershell
 node .\tests\check.cjs
+node .\tests\translation.cjs
 node .\tests\sync.cjs
 node .\tests\features.cjs
 node .\tests\updates.cjs
@@ -186,6 +199,8 @@ node .\tests\icons.cjs
 可选界面测试使用 Playwright 与 Chromium。在已安装这些工具的开发环境中运行 `node .\tests\reader.cjs`，也可用环境变量 `MEDREADER_BROWSER` 指定本机 Edge 或 Chromium 的可执行文件路径。测试使用虚构文献和模拟服务数据，禁用外部网络访问，在 tests 中生成测试预览图。演示数据不会写入 XPI。
 
 ## 8　验证记录与资料
+
+1.4.0 在独立的 Zotero 10.0.11 测试文库中检查了安装、旧译文标记和并行设置。使用本地模拟数据流验证了首句提前显示、中文跨数据块解码和完整译文缓存。自动化测试覆盖切换文章、失败重试、原文更新、两组译文乱序到达、并发上限和重复点击。未使用真实硅基流动账户测速。
 
 1.3.2 在独立的 Zotero 10.0.11 测试文库中验证了保留订阅、取消另一条 RSS、移除最后一条检索式、保留星标和共享文章、检查本地保存结果，以及保留原生订阅。界面测试另覆盖了 Esc 键、同步提示、重新导入、过期的确认框及模拟保存失败。
 
@@ -203,5 +218,6 @@ node .\tests\icons.cjs
 - [NCBI E-utilities 接口](https://www.ncbi.nlm.nih.gov/books/NBK25499/)
 - [NCBI 使用条款与版权声明](https://www.ncbi.nlm.nih.gov/home/about/policies/)
 - [硅基流动对话接口](https://docs.siliconflow.cn/docs/api/chat-completions-post)
+- [硅基流动流式输出说明](https://docs.siliconflow.cn/docs/userguide/capabilities/stream-mode)
 - [硅基流动模型列表](https://docs.siliconflow.cn/docs/api/models-get)
 - [EasyScholar 期刊查询](https://www.easyscholar.cc/console/query)

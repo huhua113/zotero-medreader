@@ -6,7 +6,7 @@
 
 每天打开订阅，你可能只想先弄清楚三件事。今天来了哪些新文章？发表在哪本期刊？哪些值得打开细读？
 
-MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具栏里的蓝色小书，就能在当前 Zotero 窗口内查看订阅。左栏管理研究主题，中栏自动换行显示完整题名、期刊和阅读状态，右栏展开摘要。看到值得保留的论文，可以直接选分类存入个人文库。
+MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具栏里的蓝色小书，就能在当前 Zotero 窗口内查看订阅。左栏管理研究主题，中栏自动换行显示完整题名、期刊、已读和翻译状态，右栏展开摘要。看到值得保留的论文，可以直接选分类存入个人文库。
 
 <img src="docs/toolbar.png" width="232" alt="Zotero 工具栏中的 PubMed 订阅按钮">
 
@@ -16,7 +16,7 @@ MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具
 
 ## 安装与升级
 
-1. 在 [最新发布页](https://github.com/huhua113/zotero-medreader/releases/latest) 的 **Assets** 中下载 [MedReader-1.3.2.xpi](https://github.com/huhua113/zotero-medreader/releases/download/v1.3.2/MedReader-1.3.2.xpi)，保留 `.xpi` 扩展名，无需解压。
+1. 在 [最新发布页](https://github.com/huhua113/zotero-medreader/releases/latest) 的 **Assets** 中下载 [MedReader-1.4.0.xpi](https://github.com/huhua113/zotero-medreader/releases/download/v1.4.0/MedReader-1.4.0.xpi)，保留 `.xpi` 扩展名，无需解压。
 2. 打开 Zotero，进入 **工具 → 插件**，点击齿轮菜单，选择 **从文件安装插件**，选中下载的 XPI。
 3. 点击 Zotero 右上角的 **PubMed 订阅**。使用 **返回文库** 或 Esc 回到文库。也可从 **工具 → MedReader · PubMed 订阅** 进入。
 
@@ -42,7 +42,7 @@ MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具
 | 取消订阅 | 右击要移除的订阅，在菜单底部点“取消订阅…”，核对名称后确认。只想暂停时可选择“暂停自动更新” |
 | 快速筛选 | 按期刊、研究类型和发表时间筛选。完整题名、已读标记和进度条帮助定位阅读位置 |
 | 阅读摘要 | 按 PMID 补取 PubMed 可提供的摘要。点“全部作者”可展开署名和可用的机构信息 |
-| 对照翻译 | 支持英文、中文、上下双语和左右双语。配置后可在点开文献时自动翻译 |
+| 对照翻译 | 流式显示译文。支持英文、中文、上下双语和左右双语。中栏显示翻译进度和完成标记，可选长摘要并行翻译 |
 | 留待精读 | 先加星，或点“存入文库”选择个人文库中的分类和子分类。保存元数据与原摘要，不自动下载 PDF |
 
 ## API 与数据
@@ -61,6 +61,7 @@ MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具
 
 ```powershell
 node .\tests\check.cjs
+node .\tests\translation.cjs
 node .\tests\sync.cjs
 node .\tests\features.cjs
 node .\tests\updates.cjs
@@ -71,6 +72,8 @@ node .\tests\icons.cjs
 构建程序会在仓库根目录输出 XPI。已有同名文件时，可通过 `-Destination` 指向另一个现有目录。可选的界面测试 `node .\tests\reader.cjs` 需要 Playwright 和 Chromium，可通过 `MEDREADER_BROWSER` 指定本机浏览器路径。测试使用模拟数据。
 
 ## 版本记录
+
+**1.4.0** 标题和摘要可以边译边读。中栏显示“翻译中”和绿色“已翻译”，切到下一篇后仍可看到前一篇完成。相同原文直接复用本机缓存。可在 **设置 → MedReader** 启用“长摘要并行翻译”，适合分段的长摘要会同时发出两次请求，可能增加费用。默认关闭。
 
 **1.3.2** 支持在左栏右击 RSS 或检索式订阅，直接取消订阅。确认前会显示具体名称，默认保留。开启同步时会提示其他电脑也会取消。星标文章、Zotero 文库中的论文及 Zotero 原生订阅均保留。
 

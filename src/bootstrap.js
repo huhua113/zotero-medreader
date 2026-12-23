@@ -36,7 +36,7 @@ async function startup({rootURI}){
       return value;
     }catch{throw Error('未能访问 Zotero 的密码管理器。请解锁后再试。')}
   }
-  async function request(url,{timeout=26000,sensitive=false,redirect='error',...opts}={}){
+  async function request(url,{timeout=26000,sensitive=false,redirect='error',onChunk,...opts}={}){
     if(closed)throw Error('插件已关闭。');
     let timerID,controller;
     try{
@@ -46,6 +46,20 @@ async function startup({rootURI}){
         const r=await fetch(url,{...opts,cache:'no-store',credentials:'omit',redirect:sensitive?'error':redirect,
           referrerPolicy:'no-referrer',...(controller?{signal:controller.signal}:{})});
         if(!r.ok)return {status:r.status};
+        const Decoder=globalThis.TextDecoder||W?.TextDecoder;
+        if(onChunk&&r.body?.getReader&&Decoder){
+          const decoder=new Decoder('utf-8',{fatal:true}),reader=r.body.getReader();
+          try{
+            while(true){
+              const {done,value}=await reader.read();
+              if(done)break;
+              if(controller?.signal.aborted||closed)throw Error('aborted');
+              onChunk(decoder.decode(value,{stream:true}));
+            }
+            onChunk(decoder.decode());
+            return {url:r.url,text:''};
+          }finally{reader.releaseLock()}
+        }
         return {url:r.url,text:await r.text()};
       })();
       const limit=new Promise(resolve=>{timerID=setTimeout(()=>{resolve({status:'timeout'});controller?.abort()},timeout)});
@@ -222,6 +236,7 @@ async function startup({rootURI}){
   async function persist(){sync.capture();return saveLocal()}
   const preferencesChanged=()=>{for(const state of windows.values())state.view?.preferences()};
   const ports={db,api,persist,secret,refresh,addPaper,destinations,sync,preferencesChanged,imports,importSources,
+    translations:{jobs:new Map(),listeners:new Set()},
     openORCID:value=>{const id=C.orcid(value);if(id)Zotero.launchURL('https://orcid.org/'+id)},
     copy:t=>Zotero.Utilities.Internal.copyTextToClipboard(t),paste:()=>Zotero.Utilities.Internal.getClipboard('text/plain')||'',
     feeds:()=>Zotero.Feeds.getAll().filter(s=>{try{return C.input(s.url).kind==='rss'}catch{return false}}).map(s=>({url:s.url,name:s.name})),

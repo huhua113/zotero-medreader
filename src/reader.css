@@ -79,6 +79,15 @@ main{background:var(--paper)}
 .entry.seen .entry-title{font-weight:450;color:var(--readink)}
 .entry-bottom{padding-left:20px;color:var(--muted);font-size:11.5px;min-height:17px;flex-wrap:wrap;gap:3px 10px}
 .reading{color:var(--accent);font-weight:550}.seen .reading,.done,.completed b{color:var(--done)}
+.translation-badge{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:5px;white-space:nowrap;font-weight:600;line-height:1.4}
+.translation-badge:empty{display:none}
+.translation-badge[data-status="ready"]{background:var(--ifbg);color:var(--if)}
+.translation-badge[data-status="ready"]::before{content:"";width:8px;height:4px;border-left:1.6px solid;border-bottom:1.6px solid;transform:translateY(-1px) rotate(-45deg)}
+.translation-badge[data-status="pending"]{background:var(--glow);color:var(--accent)}
+.translation-badge[data-status="pending"]::before{content:"";width:7px;height:7px;border:1.5px solid;border-right-color:transparent;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){.translation-badge[data-status="pending"]::before{animation:translating 1s linear infinite}}
+@keyframes translating{to{transform:rotate(360deg)}}
+.translation-badge[data-status="failed"]{background:var(--warnbg);color:var(--warn)}
 .fav,.heart{color:var(--star)}.fav{gap:3px}.fav svg{width:12px;height:12px}
 .kind{margin-left:auto;overflow-wrap:anywhere}
 .progress{padding:16px 17px 12px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.55;flex:none}
