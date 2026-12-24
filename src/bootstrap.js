@@ -1,11 +1,11 @@
-/* Bootstrap for Zotero 10. The reader is a reversible view in the library pane.
+/* Bootstrap for Zotero 10 and 11. The reader is a reversible view in the library pane.
    Library writes require an explicit article save or opt-in to reading-state sync. */
 var MedHost=null;
 function install(){}
 function uninstall(){}
 async function startup({rootURI}){
   for (const name of ['core','services','sync','reader','preferences']) {
-    Services.scriptloader.loadSubScriptWithOptions(rootURI+name+'.js',{target:globalThis,charset:'UTF-8',ignoreCache:true});
+    Services.scriptloader.loadSubScriptWithOptions(rootURI+name+'.js',{target:globalThis,charset:'UTF-8',ignoreCache:true,allowUnsafeURL:true});
   }
   const css=await Zotero.File.getResourceAsync(rootURI+'reader.css');
   const C=MedCore, windows=new Map(),pending=new Set();
@@ -25,14 +25,28 @@ async function startup({rootURI}){
     try{await tail}catch{throw Error('保存订阅失败。请检查配置目录的权限和可用空间。')}
   }
   const origin='chrome://qk-medreader', realm='MedReader user API credentials';
+  // Zotero 11 removed synchronous login APIs. Keep the existing origin/realm
+  // so an upgrade can still read both keys from the same profile.
   async function secret(id,value){
     try{
-      const logins=Services.logins,old=logins.findLogins(origin,null,realm).find(x=>x.username===id);
+      const logins=Services.logins;
+      const matches=typeof logins.searchLoginsAsync==='function'
+        ?await logins.searchLoginsAsync({origin,httpRealm:realm})
+        :logins.findLogins(origin,null,realm);
+      const old=matches.find(x=>x.username===id&&x.origin===origin&&x.httpRealm===realm);
       if(value===undefined)return old?.password||'';
-      if(!value){if(old)logins.removeLogin(old);return ''}
+      if(!value){
+        if(old){
+          if(typeof logins.removeLoginAsync==='function')await logins.removeLoginAsync(old);
+          else logins.removeLogin(old);
+        }
+        return '';
+      }
       const login=Components.classes['@mozilla.org/login-manager/loginInfo;1'].createInstance(Components.interfaces.nsILoginInfo);
       login.init(origin,null,realm,id,value,'','');
-      if(old)logins.modifyLogin(old,login);else await logins.addLoginAsync(login);
+      if(!old)await logins.addLoginAsync(login);
+      else if(typeof logins.modifyLoginAsync==='function')await logins.modifyLoginAsync(old,login);
+      else logins.modifyLogin(old,login);
       return value;
     }catch{throw Error('未能访问 Zotero 的密码管理器。请解锁后再试。')}
   }
@@ -73,7 +87,12 @@ async function startup({rootURI}){
     }finally{clearTimeout(timerID);pending.delete(controller)}
   }
   const api=MedServices(C,{request,secret,parser:()=>new DOMParser()});
-  const notify=()=>{for(const state of windows.values())state.view?.reload()};
+  function eachReader(fn,except){
+    for(const state of windows.values())for(const panel of state.panels.values()){
+      if(panel!==except&&panel.view)fn(panel.view);
+    }
+  }
+  const notify=()=>eachReader(view=>view.reload());
   const tasks=new Map();
   function refresh(src,force=false){
     if(tasks.has(src.id)){
@@ -231,10 +250,17 @@ async function startup({rootURI}){
     store:MedNoteStore(Zotero,MedSyncData(C)),save:saveLocal,changed:notify,
     busy:()=>!!Zotero.Sync.Runner.syncInProgress,hydrate:()=>hydrate().catch(()=>{})});
   const observer=Zotero.Notifier.registerObserver({
-    notify(event,type){if(!closed&&type==='sync'&&event==='finish')sync.schedule(1300)}
-  },['sync'],'medreader');
-  async function persist(){sync.capture();return saveLocal()}
-  const preferencesChanged=()=>{for(const state of windows.values())state.view?.preferences()};
+    notify(event,type){
+      if(closed)return;
+      if(type==='sync'&&event==='finish')sync.schedule(1300);
+      if(type==='tab'&&event==='select')for(const state of windows.values())state.update();
+    }
+  },['sync','tab'],'medreader');
+  async function persist(owner){
+    sync.capture();await saveLocal();
+    if(owner&&!closed)eachReader(view=>view.reload(),owner);
+  }
+  const preferencesChanged=()=>eachReader(view=>view.preferences());
   const ports={db,api,persist,secret,refresh,addPaper,destinations,sync,preferencesChanged,imports,importSources,
     translations:{jobs:new Map(),listeners:new Set()},
     openORCID:value=>{const id=C.orcid(value);if(id)Zotero.launchURL('https://orcid.org/'+id)},
@@ -248,9 +274,10 @@ async function startup({rootURI}){
   function attach(win){
     if(!win||win.closed||windows.has(win)||closed)return;
     const doc=win.document,toolbar=doc.getElementById('zotero-tabs-toolbar')||doc.getElementById('zotero-collections-toolbar');
-    const pane=doc.getElementById('zotero-pane');
-    if(!toolbar||!pane)return;
-    const state={};windows.set(win,state);
+    if(!toolbar)return;
+    const panels=new Map(),state={panels};
+    let disposed=false;
+    windows.set(win,state);
     const button=doc.createElementNS(ns,'button');
     button.id='medreader-toggle';
     const logo=doc.createElementNS(ns,'img');
@@ -265,30 +292,77 @@ async function startup({rootURI}){
     const menu=doc.createXULElement('menuitem');
     menu.id='medreader-tools';menu.setAttribute('label','MedReader · PubMed 订阅');
     doc.getElementById('menu_ToolsPopup')?.appendChild(menu);
-    function hide(){
-      state.view?.destroy();state.view=null;state.host?.remove();state.host=null;
-      if(state.adjusted&&pane.style.position==='relative')pane.style.position=state.previous||'';
-      state.adjusted=false;toggleText.textContent='PubMed 订阅';button.setAttribute('aria-expanded','false');
+    // One toolbar per window, one independent reader per library tab. A new
+    // Zotero 11 window can initially contain only a PDF or a note.
+    function selectedPane(){
+      const tabs=win.Zotero_Tabs,zp=win.ZoteroPane;
+      if(typeof zp?.getLibraryView==='function'){
+        if(!tabs?.selectedIsLibrary)return null;
+        const pane=zp.getLibraryView(tabs.selectedID);
+        return pane?.loaded?pane:null;
+      }
+      return (!tabs||tabs.selectedID==='zotero-pane')?doc.getElementById('zotero-pane'):null;
     }
-    function show(){
+    function update(){
+      if(disposed)return;
+      const open=panels.has(selectedPane());
+      toggleText.textContent=open?'返回文库':'PubMed 订阅';
+      button.setAttribute('aria-expanded',String(open));
+    }
+    function hide(pane){
+      const panel=panels.get(pane);
+      if(!panel)return;
+      panels.delete(pane);
+      panel.view?.destroy();panel.host.remove();
+      if(panel.adjusted&&pane.style.position==='relative')pane.style.position=panel.previous;
+      update();
+    }
+    async function show(){
       if(loadError){win.alert(loadError);return}
-      if(win.Zotero_Tabs?.selectedID!=='zotero-pane')win.Zotero_Tabs?.select('zotero-pane');
-      if(state.host)return;
+      const tabs=win.Zotero_Tabs,zp=win.ZoteroPane;
+      let pane;
       try{
-        const host=doc.createElementNS(ns,'div');host.id='medreader-view';state.host=host;
-        state.previous=pane.style.position;
-        if(win.getComputedStyle(pane).position==='static'){pane.style.position='relative';state.adjusted=true}
+        if(typeof zp?.getLibraryView==='function'){
+          if(!tabs.selectedIsLibrary)tabs.selectLibraryTab();
+          const id=tabs.selectedID;
+          // A library tab may have been unloaded or just created. Never mount
+          // it on a different tab if the user moves away during restoration.
+          pane=selectedPane()||await zp.waitForLibraryView(id);
+          if(disposed||closed||win.closed||tabs.selectedID!==id||pane!==selectedPane())return;
+        }else{
+          if(tabs&&tabs.selectedID!=='zotero-pane')tabs.select('zotero-pane');
+          pane=selectedPane();
+        }
+        if(!pane||panels.has(pane)){update();return}
+        const host=doc.createElementNS(ns,'div');
+        const id=pane.tabID;
+        host.id=id&&id!=='zotero-pane'?'medreader-view-'+id:'medreader-view';
+        host.className='medreader-view';
+        const panel={host,previous:pane.style.position,adjusted:win.getComputedStyle(pane).position==='static'};
+        panels.set(pane,panel);
+        if(panel.adjusted)pane.style.position='relative';
         host.style.cssText='position:absolute;inset:0;z-index:9999;display:block;overflow:hidden;min-width:0;min-height:0;';
         pane.appendChild(host);
         const root=host.attachShadow({mode:'open'});
-        state.view=MedReader(win,root,MedCore,{...ports,hide},css);
-        sync.schedule(600);
-        toggleText.textContent='返回文库';button.setAttribute('aria-expanded','true');
-      }catch(e){hide();Zotero.logError(e);win.alert('无法打开 MedReader，请检查 Zotero 版本或重新启用插件。')}
+        panel.view=MedReader(win,root,MedCore,{...ports,hide:()=>hide(pane),persist:()=>persist(panel)},css);
+        sync.schedule(600);update();
+      }catch(e){
+        if(disposed||closed||win.closed)return;
+        hide(pane);Zotero.logError(e);win.alert('无法打开 MedReader，请检查 Zotero 版本或重新启用插件。');
+      }
     }
-    const toggle=()=>state.host&&win.Zotero_Tabs?.selectedID==='zotero-pane'?hide():show();
+    const toggle=()=>{
+      const pane=selectedPane();
+      if(panels.has(pane))hide(pane);else show();
+    };
     button.addEventListener('click',toggle);menu.addEventListener('command',show);
-    Object.assign(state,{show,hide,dispose(){hide();button.remove();menu.remove();windows.delete(win)}});
+    Object.assign(state,{show,hide,update,dispose(){
+      disposed=true;
+      for(const pane of [...panels.keys()])hide(pane);
+      button.removeEventListener('click',toggle);menu.removeEventListener('command',show);
+      button.remove();menu.remove();windows.delete(win);
+    }});
+    update();
   }
   const pane=MedPreferences(ports);
   try{await pane.install()}catch(e){Zotero.logError(e)}
@@ -306,5 +380,11 @@ async function startup({rootURI}){
   setTimeout(()=>check(true).catch(()=>{}),9000);
 }
 function onMainWindowLoad({window}){MedHost?.attach(window)}
+function onLibraryViewLoad({window}){
+  MedHost?.attach(window);MedHost?.windows.get(window)?.update();
+}
+function onLibraryViewUnload({window,libraryView}){
+  MedHost?.windows.get(window)?.hide(libraryView);
+}
 function onMainWindowUnload({window}){MedHost?.windows.get(window)?.dispose()}
 async function shutdown(){await MedHost?.stop();MedHost=null}

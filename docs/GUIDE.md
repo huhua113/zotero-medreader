@@ -1,6 +1,6 @@
-# MedReader 1.4.0 使用指南
+# MedReader 1.5.0 使用指南
 
-适用于 Zotero 10.0.x 桌面版。左栏选择订阅，中栏展示完整英文标题、期刊、影响因子、日期、已读和翻译状态，右栏显示选中文献的标题、摘要及期刊分区。点开文章后自动记为已读，配置硅基流动后可自动翻译。
+适用于 Zotero 10 和 11 桌面版。左栏选择订阅，中栏展示完整英文标题、期刊、影响因子、日期、已读和翻译状态，右栏显示选中文献的标题、摘要及期刊分区。点开文章后自动记为已读，配置硅基流动后可自动翻译。
 
 ### 快速找到新功能
 
@@ -18,7 +18,11 @@
 
 ## 1　安装与第一次使用
 
-1. 从 [GitHub Releases](https://github.com/huhua113/zotero-medreader/releases/latest) 的 Assets 下载 MedReader-1.4.0.xpi，保留扩展名。源码 ZIP 用于开发。
+**从旧版升级**　若 Zotero 11 提示旧版 MedReader 不兼容，请在插件管理器里选择“从文件安装插件”，用 1.5.0 的 XPI 直接覆盖升级。沿用原 Zotero 配置即可保留订阅、检索式、图标和排序、已读、星标、本机缓存及已保存的 API 密钥。换电脑或换配置时，本机缓存和密钥不会随账号同步。
+
+**多窗口阅读**　在 Zotero 11 中，点击“PubMed 订阅”只会打开当前文库标签页的阅读器。你可以在另一个文库标签页打开另一篇文章，切换回来继续阅读。点击“返回文库”只收起当前页。若新窗口里只有笔记或 PDF，点击入口会先在这个窗口选择或新建文库标签页。
+
+1. 从 [GitHub Releases](https://github.com/huhua113/zotero-medreader/releases/latest) 的 Assets 下载 MedReader-1.5.0.xpi，保留扩展名。源码 ZIP 用于开发。
 2. 在 Zotero 的“工具 → 插件”中，将 XPI 拖进插件窗口，或在齿轮菜单选择“从文件安装插件”。按提示确认。
 3. 点击 Zotero 右上角的“PubMed 订阅”，也可用“工具 → MedReader · PubMed 订阅”。
 4. 在首页点击“添加订阅”或“输入检索式”，填入下面的例子。点击“预览”，核对结果后再“确认订阅”。
@@ -132,7 +136,7 @@ AND ("chronic kidney disease"[Title/Abstract] OR kidney[Title/Abstract])
 
 ### 第一次连接
 
-1. 在有订阅的电脑上安装 1.4.0。同一插件 ID 可从 1.0.1、1.2.0 或 1.3.x 直接升级，原有检索式会从原配置中读取。建议先用“设置 → 复制全部检索式”留一份备份。
+1. 在有订阅的电脑上安装 1.5.0。插件 ID 沿用旧版，可从 1.0.1、1.2.0、1.3.x 或 1.4.0 直接升级，原有检索式会从原配置中读取。建议先用“设置 → 复制全部检索式”留一份备份。
 2. 在 Zotero 的“设置 → 同步”登录个人账号，启用自动同步，确认“我的文库”参与数据同步。等待 Zotero 的首次同步完成。
 3. 进入“PubMed 订阅 → 设置 → 跨设备同步”，勾选“随 Zotero 账号同步”，点“保存设置”并确认。等 Zotero 工具栏的同步图标完成本轮传输。
 4. 在其他电脑分别安装同一版本，用同一 Zotero 账号完成文库同步。每台电脑都要在 MedReader 里开启一次。无需注册插件账号或另填 Zotero 密钥。请使用各自的配置目录，避免复制第一台电脑的 `medreader-v1.json`，其中含有设备标识。
@@ -177,7 +181,7 @@ AND ("chronic kidney disease"[Title/Abstract] OR kidney[Title/Abstract])
 |---|---|
 | src/reader.css | 蓝白配色、三栏宽度、字号、阅读进度及深色模式 |
 | src/reader.js | 按钮、编辑器、筛选、摘要对照和设置 |
-| src/preferences.xhtml、preferences.css、preferences.js | Zotero 设置中的 MedReader 分页、密钥输入、模型选择和默认显示模式 |
+| src/preferences.xhtml、preferences.css、preferences.js、preferences-pane.js | Zotero 设置中的 MedReader 分页、密钥输入、模型选择和默认显示模式 |
 | src/core.js | RSS、PubMed XML 和期刊指标解析，检索历史与去重 |
 | src/services.js | PubMed 检索、硅基流动提示词、EasyScholar 查询及限速 |
 | src/bootstrap.js | Zotero 窗口、密码管理器、本机存储、同步事件和入库 |
@@ -188,6 +192,7 @@ AND ("chronic kidney disease"[Title/Abstract] OR kidney[Title/Abstract])
 
 ```powershell
 node .\tests\check.cjs
+node .\tests\compatibility.cjs
 node .\tests\translation.cjs
 node .\tests\sync.cjs
 node .\tests\features.cjs
@@ -199,6 +204,8 @@ node .\tests\icons.cjs
 可选界面测试使用 Playwright 与 Chromium。在已安装这些工具的开发环境中运行 `node .\tests\reader.cjs`，也可用环境变量 `MEDREADER_BROWSER` 指定本机 Edge 或 Chromium 的可执行文件路径。测试使用虚构文献和模拟服务数据，禁用外部网络访问，在 tests 中生成测试预览图。演示数据不会写入 XPI。
 
 ## 8　验证记录与资料
+
+1.5.0 在 Windows 的独立测试配置中用 Zotero 10.0.11、11.0 正式版验证了安装、工具栏、原生设置页、两组模拟密钥的新增、修改与清除、原生 RSS 订阅识别、双语显示和选择分类入库。在 Zotero 11 中还验证了多文库标签切换、关闭标签、双窗口和仅有笔记的窗口。用同一测试配置从 Zotero 10.0.11 与 MedReader 1.4.0 升级到 Zotero 11.0 与 MedReader 1.5.0 后，订阅、检索式、已读、星标、缓存译文和模拟密钥可继续使用。流式翻译使用本机模拟接口，未使用个人 API 账号。
 
 1.4.0 在独立的 Zotero 10.0.11 测试文库中检查了安装、旧译文标记和并行设置。使用本地模拟数据流验证了首句提前显示、中文跨数据块解码和完整译文缓存。自动化测试覆盖切换文章、失败重试、原文更新、两组译文乱序到达、并发上限和重复点击。未使用真实硅基流动账户测速。
 
@@ -212,6 +219,7 @@ node .\tests\icons.cjs
 
 在独立的 Zotero 10.0.11 测试文库中，用实际笔记读写接口检查了两个设备标识的状态合并、取消操作、历史检索式、重启恢复，以及 8,000 条已读状态分段存取。另用两套独立配置模拟同一账号，通过转送测试笔记和触发同步完成通知，验证了自动双向更新与从 PubMed 补回摘要。未登录真实账号测试 Zotero 云端传输。附带的 Node.js 测试还覆盖账号切换、异常写入、延迟到达的旧记录和重复订阅。
 
+- [Zotero 11 插件开发及兼容性说明](https://www.zotero.org/support/dev/zotero_11_for_developers)
 - [Zotero 数据同步](https://www.zotero.org/support/sync)
 - [Zotero 插件安装说明](https://www.zotero.org/support/plugins)
 - [PubMed 使用说明和 Create RSS](https://pubmed.ncbi.nlm.nih.gov/help/)

@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $src = Join-Path $PSScriptRoot 'src'
-$files = @('manifest.json', 'bootstrap.js', 'core.js', 'services.js', 'sync.js', 'reader.js', 'reader.css', 'preferences.js', 'preferences.xhtml', 'preferences.css', 'icon16.png', 'icon32.png', 'icon48.png', 'icon64.png', 'icon96.png', 'icon128.png', 'icon256.png')
+$files = @('manifest.json', 'bootstrap.js', 'core.js', 'services.js', 'sync.js', 'reader.js', 'reader.css', 'preferences.js', 'preferences.xhtml', 'preferences-pane.js', 'preferences.css', 'icon16.png', 'icon32.png', 'icon48.png', 'icon64.png', 'icon96.png', 'icon128.png', 'icon256.png')
 $manifest = Get-Content -LiteralPath (Join-Path $src 'manifest.json') -Encoding UTF8 -Raw | ConvertFrom-Json
 $dir = (Resolve-Path -LiteralPath $Destination).Path
 $target = Join-Path $dir ("MedReader-" + $manifest.version + ".xpi")

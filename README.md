@@ -6,7 +6,7 @@
 
 每天打开订阅，你可能只想先弄清楚三件事。今天来了哪些新文章？发表在哪本期刊？哪些值得打开细读？
 
-MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具栏里的蓝色小书，就能在当前 Zotero 窗口内查看订阅。左栏管理研究主题，中栏自动换行显示完整题名、期刊、已读和翻译状态，右栏展开摘要。看到值得保留的论文，可以直接选分类存入个人文库。
+MedReader 是一款独立开发的桌面插件，支持 **Zotero 10 和 11**。点击工具栏里的蓝色小书，就能在当前 Zotero 窗口内查看订阅。左栏管理研究主题，中栏自动换行显示完整题名、期刊、已读和翻译状态，右栏展开摘要。看到值得保留的论文，可以直接选分类存入个人文库。
 
 <img src="docs/toolbar.png" width="232" alt="Zotero 工具栏中的 PubMed 订阅按钮">
 
@@ -16,11 +16,11 @@ MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具
 
 ## 安装与升级
 
-1. 在 [最新发布页](https://github.com/huhua113/zotero-medreader/releases/latest) 的 **Assets** 中下载 [MedReader-1.4.0.xpi](https://github.com/huhua113/zotero-medreader/releases/download/v1.4.0/MedReader-1.4.0.xpi)，保留 `.xpi` 扩展名，无需解压。
+1. 在 [最新发布页](https://github.com/huhua113/zotero-medreader/releases/latest) 的 **Assets** 中下载 [MedReader-1.5.0.xpi](https://github.com/huhua113/zotero-medreader/releases/download/v1.5.0/MedReader-1.5.0.xpi)，保留 `.xpi` 扩展名，无需解压。
 2. 打开 Zotero，进入 **工具 → 插件**，点击齿轮菜单，选择 **从文件安装插件**，选中下载的 XPI。
 3. 点击 Zotero 右上角的 **PubMed 订阅**。使用 **返回文库** 或 Esc 回到文库。也可从 **工具 → MedReader · PubMed 订阅** 进入。
 
-旧版可用同一方式安装新 XPI。从 1.3.1 起，插件向 Zotero 提供本仓库的更新清单。Zotero 会根据插件更新设置检查 GitHub 上的版本。升级前可在阅读器设置中点“复制全部检索式”留一份备份。
+升级到 Zotero 11 后，如果旧版 MedReader 被停用，请直接安装 1.5.0 的 XPI。沿用同一 Zotero 配置时会保留原订阅、检索式、阅读进度、本机译文和已保存的密钥。从 1.3.1 起，插件向 Zotero 提供本仓库的更新清单。Zotero 会根据插件更新设置检查 GitHub 上的版本。升级前可在阅读器设置中点“复制全部检索式”留一份备份。
 
 ## 用一条 RSS 开始
 
@@ -61,6 +61,7 @@ MedReader 是一款独立开发的 **Zotero 10.0.x 桌面插件**。点击工具
 
 ```powershell
 node .\tests\check.cjs
+node .\tests\compatibility.cjs
 node .\tests\translation.cjs
 node .\tests\sync.cjs
 node .\tests\features.cjs
@@ -72,6 +73,8 @@ node .\tests\icons.cjs
 构建程序会在仓库根目录输出 XPI。已有同名文件时，可通过 `-Destination` 指向另一个现有目录。可选的界面测试 `node .\tests\reader.cjs` 需要 Playwright 和 Chromium，可通过 `MEDREADER_BROWSER` 指定本机浏览器路径。测试使用模拟数据。
 
 ## 版本记录
+
+**1.5.0** 支持 Zotero 11 的多窗口与多个文库标签页。每个标签页可以独立阅读，星标、已读和译文共用。更新了硅基流动、EasyScholar 密钥的读写方式，继续支持 Zotero 10。已在 Windows 上用 Zotero 10.0.11 和 11.0 验证安装与升级。
 
 **1.4.0** 标题和摘要可以边译边读。中栏显示“翻译中”和绿色“已翻译”，切到下一篇后仍可看到前一篇完成。相同原文直接复用本机缓存。可在 **设置 → MedReader** 启用“长摘要并行翻译”，适合分段的长摘要会同时发出两次请求，可能增加费用。默认关闭。
 

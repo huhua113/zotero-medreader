@@ -69,7 +69,7 @@ var MedPreferences=function(io){
   async function install(){
     Zotero.MedReaderQKPrefs=bridge;
     await Zotero.PreferencePanes.register({pluginID:'medreader@qk.local',id:paneID,
-      label:'MedReader',src:'preferences.xhtml',image:'icon64.png',stylesheets:['preferences.css']});
+      label:'MedReader',src:'preferences.xhtml',scripts:['preferences-pane.js'],image:'icon64.png',stylesheets:['preferences.css']});
   }
   function stop(){
     closed=true;
