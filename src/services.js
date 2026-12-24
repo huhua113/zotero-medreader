@@ -206,8 +206,7 @@ var MedServices=function(C,io){
       let i;
       while((i=buffer.indexOf('\n'))!==-1){line(buffer.slice(0,i));buffer=buffer.slice(i+1)}
       if(preview&&content&&!invalid&&Date.now()-last>=65){
-        const parts=previewParts(content);
-        if(parts?.size){last=Date.now();preview(parts)}
+        last=Date.now();preview(content);
       }
     }
     function result(){
@@ -234,7 +233,7 @@ var MedServices=function(C,io){
       return res;
     }catch(e){
       if(/HTTP (401|403)/.test(e.message))throw Error('硅基流动未通过验证，请检查中国站 API Key 和所选模型权限。');
-      if(/HTTP (400|404|422)/.test(e.message))throw Error('模型或参数不可用，请从硅基流动列表重新选择支持 JSON 的对话模型。');
+      if(/HTTP (400|404|422)/.test(e.message))throw Error('模型或参数不可用，请检查模型 ID 和账号权限。');
       if(/HTTP 429/.test(e.message))throw Error('硅基流动请求过于频繁，请稍后再试。');
       throw e;
     }
@@ -260,15 +259,67 @@ var MedServices=function(C,io){
     // Avoid a second request for a short heading or a trial ID alone.
     return diff<=size*0.7?best:0;
   }
+  // Translation-only models expect a single user message and emit raw text.
+  // Only finished sections may be resumed. Keep a few failed jobs in memory,
+  // separate from the persistent cache and keyed to the exact source/model.
+  const interrupted=new Map();
+  const hunyuan=model=>/(?:^|\/)hunyuan-mt-7b(?:-fp8)?$/i.test(model);
+  function canResume(p,prefs){
+    const entry=interrupted.get(p.id);
+    return !!entry&&entry.model===prefs.model?.trim()&&entry.source===C.translationSource(p);
+  }
+  function translationText(result){
+    const choice=result.choices?.[0],finish=choice?.finish_reason;
+    if(finish==='length')throw Error('译文超出模型输出上限，已保留原文。请换用较长上下文模型。');
+    if(finish&&finish!=='stop')throw Error('模型未完成翻译，已保留原文。请重试或更换模型。');
+    if(typeof choice?.message?.content!=='string'||!choice.message.content.trim())throw Error('未收到译文，请检查模型设置。');
+    return choice.message.content.trim();
+  }
   async function translate(p,prefs,force=false,testKey='',onProgress){
     if(!force&&C.sameTranslation(p))return p.translation;
     const model=prefs.model?.trim(),inputs=[p.title,...p.abstract.map(s=>s.text)];
     const source=JSON.stringify(inputs),split=splitAt(inputs,prefs.parallel);
-    if(!model)throw Error('请选择硅基流动对话模型。');
+    if(!model)throw Error('请选择硅基流动翻译模型。');
     const api=await siliconToken(testKey);
     return unique('trans-'+p.id+model+source,async()=>{
-      const parts=Array(inputs.length).fill('');
-      let stopped=false,repairing=0;
+      const mt=hunyuan(model),resume=canResume(p,prefs)&&(force||mt);
+      const direct=mt||resume;
+      const complete=resume?interrupted.get(p.id).parts.slice():Array(inputs.length).fill('');
+      const parts=complete.slice();
+      let stopped=false,repairing=0,misaligned=false;
+      async function bySection(){
+        let cursor=0,done=complete.filter(Boolean).length;
+        const report=()=>onProgress?.(parts.slice(),false,done);
+        report();
+        async function worker(){
+          while(!stopped&&cursor<inputs.length){
+            const i=cursor++;
+            if(complete[i])continue;
+            await translateQueue(async()=>{
+              if(stopped)return;
+              const prompt='把下面的文本翻译成简体中文，不要额外解释。\n\n'+inputs[i];
+              const data={model,stream:true,max_tokens:p.id==='test'?256:4096,
+                messages:[{role:'user',content:prompt}]};
+              if(!mt){data.enable_thinking=false;data.temperature=0.1}
+              const result=await sf('chat/completions',api,data,onProgress?text=>{
+                if(stopped)return;
+                parts[i]=text.trimStart().replace(/[\uD800-\uDBFF]$/,'');report();
+              }:null);
+              if(stopped)return;
+              const text=translationText(result);
+              if(/^(?:\x60{3}(?:json)?\s*)?(?:\{\s*"|\[\s*["{])/i.test(text)
+                  ||text.startsWith('把下面的文本翻译成简体中文')
+                  ||(text===inputs[i].trim()&&/[a-z]{3,}\s+[a-z]{3,}/i.test(text)&&!/\p{Script=Han}/u.test(text))){
+                throw Error('第 '+(i+1)+' 段未返回有效中文译文，已保留原文。');
+              }
+              // Identity comes from the request, not paragraph breaks within
+              // the returned Chinese text. Never commit streaming fragments.
+              complete[i]=parts[i]=text;done++;report();
+            });
+          }
+        }
+        await Promise.all(prefs.parallel?[worker(),worker()]:[worker()]);
+      }
       // The ID is an absolute offset in this article. It never restarts at
       // zero for the second parallel group, a later batch or a repair.
       async function requestParts(ids,repair){
@@ -288,13 +339,12 @@ var MedServices=function(C,io){
           for(const id of ids)parts[Number(id.slice(1))]=values.get(id)||'';
           if(onProgress)onProgress(parts.slice(),repairing>0);
         }
-        const result=await sf('chat/completions',api,data,onProgress?update:null);
+        const result=await sf('chat/completions',api,data,onProgress?text=>{
+          const draft=previewParts(text);if(draft?.size)update(draft);
+        }:null);
         if(stopped)return [];
-        const choice=result.choices?.[0],finish=choice?.finish_reason;
-        if(finish==='length')throw Error('译文超出模型输出上限，已保留原文。请换用较长上下文模型。');
-        if(finish&&finish!=='stop')throw Error('模型未完成翻译，已保留原文。请重试或更换模型。');
-        if(typeof choice?.message?.content!=='string'||!choice.message.content.trim())throw Error('未收到译文，请检查模型设置。');
-        const values=completedParts(choice.message.content,ids);
+        const values=completedParts(translationText(result),ids);
+        for(const [id,value] of values)complete[Number(id.slice(1))]=value;
         const missing=ids.filter(id=>!values.has(id));
         if(repair)repairing--;
         else if(missing.length&&p.id!=='test')repairing++;
@@ -308,14 +358,27 @@ var MedServices=function(C,io){
         // Only an otherwise completed, misformatted response gets one
         // repair in the same queue slot. Never replay HTTP or stream errors.
         if(!stopped&&missing.length&&p.id!=='test')missing=await requestParts(missing,true);
-        if(missing.length)throw Error('仍有 '+missing.length+' 段译文无法与原文对应。已保留原文，请重试或切换模型。');
+        if(missing.length){
+          if(p.id==='test')throw Error('该模型未按要求返回试译结果。请确认模型 ID。');
+          misaligned=true;
+          throw Error('仍有 '+missing.length+' 段译文无法与原文对应。已保留原文，可逐段重试，每段单独请求，可能计费。');
+        }
       }
       try{
-        if(split){
+        if(direct)await bySection();
+        else if(split){
           await Promise.all([translateQueue(()=>batch(0,split)),translateQueue(()=>batch(split,inputs.length))]);
         }else{
           for(let i=0;i<inputs.length;i+=24)await translateQueue(()=>batch(i,i+24));
         }
+        interrupted.delete(p.id);
+      }catch(e){
+        if(p.id!=='test'&&(direct||misaligned)){
+          interrupted.delete(p.id);
+          interrupted.set(p.id,{source,model,parts:complete.slice()});
+          if(interrupted.size>8)interrupted.delete(interrupted.keys().next().value);
+        }
+        throw e;
       }finally{
         // Ignore late fragments from the other half if a request failed.
         stopped=true;
@@ -324,5 +387,5 @@ var MedServices=function(C,io){
       return {source,parts,provider:'硅基流动 · '+model,changed:inputs.some((s,i)=>numbers(s)!==numbers(parts[i]))};
     });
   }
-  return {collect,lookup,translate,providerID,models,details,resolveRSS};
+  return {collect,lookup,translate,canResume,providerID,models,details,resolveRSS};
 };

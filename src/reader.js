@@ -546,6 +546,10 @@ var MedReader=function(win,root,C,io,css){
       ${action('rank','','reload','quiet tiny',p.id,'更新期刊指标')}
       ${hint?`<span class="metric-message">${E(hint)}</span>${msg?action('settings','设置 API','','link'):''}`:''}</div>`;
   }
+  function translationStatus(job){
+    if(Number.isInteger(job.done))return '正在逐段翻译 · 已完成 '+job.done+' / '+job.parts.length;
+    return job.repairing?'正在补译未对齐的段落':'正在翻译';
+  }
   function paper(p){
     const id=p.id,job=translationJob(p),t=job||(C.sameTranslation(p)?p.translation:null);
     const mode=t?(modes.get(id)||db.prefs.mode||'stack'):'en';
@@ -567,9 +571,9 @@ var MedReader=function(win,root,C,io,css){
         <button role="switch" title="点击文献自动翻译" aria-label="自动翻译摘要" aria-checked="${!!db.prefs.auto}" class="switch" data-act="auto"></button><span class="auto-label">自动翻译</span></div>
         <div class="tabs modes">${modesBar}</div></div>
       ${p.partial?`<div class="notice warn">RSS 摘要可能不全。${action('reload-paper','补全摘要','reload','link',id)}</div>`:''}
-      ${job?`<div class="notice" role="status">${job.repairing?'正在补译未对齐的段落':'正在翻译'} · 译文尚未完成，请对照原文</div>`:''}
-      ${translationError(p)?`<div class="notice warn">${E(translationError(p))} ${!t?action('redo','重试翻译','','link',id):''} ${action('settings','翻译设置','','link')}</div>`:''}
-      ${t&&!job&&mode!=='en'?`<div class="translation-note">机器翻译 · ${E(t.provider)}${t.changed?' · 数字格式或数值有变化，请对照原文核实':''} ${action('redo','重新翻译','','link',id)}</div>`:''}
+      ${job?`<div class="notice" role="status"><span data-translation-progress>${translationStatus(job)}</span> · 请对照原文</div>`:''}
+      ${translationError(p)?`<div class="notice warn">${E(translationError(p))} ${api.canResume?.(p,db.prefs)?action('redo','逐段重试','','link',id):!t?action('redo','重试翻译','','link',id):''} ${action('settings','翻译设置','','link')}</div>`:''}
+      ${t&&!job&&mode!=='en'?`<div class="translation-note">机器翻译 · ${E(t.provider)}${t.changed?' · 数字格式或数值有变化，请对照原文核实':''} ${api.canResume?.(p,db.prefs)?'':action('redo','重新翻译','','link',id)}</div>`:''}
       ${abstract(p,mode,t)}
       <div class="credit spread">${action('policies','NCBI 使用条款与版权声明','','link')}${action('pub','PubMed 原文','send','link',id)}</div>`;
   }
@@ -725,6 +729,8 @@ var MedReader=function(win,root,C,io,css){
       if(active!==id||modes.get(id)==='en')return;
       const job=translationJob(p);
       if(!job)return;
+      const status=$('article [data-translation-progress]');
+      if(status&&status.textContent!==translationStatus(job))status.textContent=translationStatus(job);
       // Keep the scroll position, selection, and expanded author panel intact.
       for(const node of $$('article [data-part]')){
         const part=job.parts[Number(node.dataset.part)];
@@ -755,11 +761,11 @@ var MedReader=function(win,root,C,io,css){
     jobs.set(id,job);notifyTranslation(id);
     let message='',complete=false;
     try{
-      const translation=await api.translate(p,db.prefs,force,'',(parts,repairing=false)=>{
+      const translation=await api.translate(p,db.prefs,force,'',(parts,repairing=false,done)=>{
         if(jobs.get(id)!==job)return;
         // Drop any draft that the final segment check could not confirm.
         const reset=!!job.repairing!==repairing||job.parts.some((part,i)=>part&&!parts[i]);
-        job.parts=parts;job.repairing=repairing;notifyTranslation(id,!reset);
+        job.parts=parts;job.repairing=repairing;job.done=done;notifyTranslation(id,!reset);
       });
       const current=db.papers[id];
       if(!current||translationJob(current)!==job)return;
@@ -955,7 +961,7 @@ var MedReader=function(win,root,C,io,css){
       <p class="help">获取模型只验证连接。试译会发送一条固定英文例句。正式翻译时发送标题和摘要，按所选模型计费。启用后点开文献即发送标题和摘要，快速切换时仅提交停留的文献。</p>
       <label class="bar"><input type="checkbox" id="auto" ${p.auto?'checked':''}>点开文献自动翻译（可能计费）</label>
       <label class="bar"><input type="checkbox" id="parallel" ${p.parallel?'checked':''}>长摘要并行翻译</label>
-      <p class="help">启用后，适合分段的长摘要会同时发送两组请求。无论是否并行，遇到分段不匹配时每组最多自动补译一次，可能增加费用。</p>
+      <p class="help">混元 Hunyuan-MT-7B 将标题和每个摘要段落分别提交，开启并行后最多同时翻译两段。其他模型仅对适合的长摘要并行分组，每组最多自动补译一次。多次请求可能增加费用。</p>
       <label class="field"><span>默认译文显示</span><select id="translation-mode">${[['stack','上下双语'],['pair','左右双语'],['zh','中文']].map(a=>option(...a,p.mode||'stack')).join('')}</select></label>
       ${syncSection()}
       <div class="config-title spread">阅读偏好${action('copy-all','复制全部检索式','copy','link')}</div><div class="columns">
@@ -1081,7 +1087,7 @@ var MedReader=function(win,root,C,io,css){
         if(act==='models'){
           const choices=await api.models(key);
           if(m!==modalID)return;
-          put($('#choices'),`<label class="field"><span>可用对话模型</span><select id="model-select">${option('','请选择模型',model)}${choices.map(v=>option(v,v,model)).join('')}</select></label>`);
+          put($('#choices'),`<label class="field"><span>可用模型</span><select id="model-select">${option('','请选择模型',model)}${choices.map(v=>option(v,v,model)).join('')}</select></label>`);
           el.textContent='连接成功，读取 '+choices.length+' 个模型。'+(choices.includes(model)?'当前模型在列表中。':'请从列表选择一个可用模型。');
         }else{
           const sample='Median follow-up was 3.4 years.';

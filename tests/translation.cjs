@@ -161,6 +161,85 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
     assert.equal(sent,1);
   }
   console.log('PASS  stable section IDs / targeted repair / ambiguous arrays / duplicate IDs / >24 sections / no replay on service errors');
+  // Hunyuan-MT-7B expects one unstructured user message and emits raw text.
+  const mt={...prefs,model:'tencent/Hunyuan-MT-7B',parallel:false};
+  const instruction='把下面的文本翻译成简体中文，不要额外解释。\n\n';
+  const plainSource=(opts,model=mt.model)=>{
+    const body=JSON.parse(opts.body);
+    assert.equal(body.model,model);assert.equal(body.stream,true);
+    assert(!('response_format' in body));assert.equal(body.messages.length,1);
+    if(model===mt.model)assert(!('enable_thinking' in body));
+    assert.equal(body.messages[0].role,'user');
+    assert(body.messages[0].content.startsWith(instruction));
+    return body.messages[0].content.slice(instruction.length);
+  };
+  const six={...make('six'),abstract:['Background','Methods','Findings 25','Discussion','Conclusion'].map(text=>({text}))};
+  const raw=['Title',...six.abstract.map(s=>s.text)];
+  const zh=['题名','背景','方法','结果，\n共 25 人。','讨论','结论'];
+  const plainCalls=[],events=[];
+  const translator=mock(async(_,opts)=>{
+    const en=plainSource(opts);plainCalls.push(en);
+    const cn=zh[raw.indexOf(en)];assert(cn);
+    if(en==='Title')return {text:JSON.stringify({choices:[{message:{content:cn},finish_reason:'stop'}]})};
+    opts.onChunk(part(cn.slice(0,1)));
+    return {text:part(cn.slice(1))+stop};
+  });
+  const output=await translator.translate(six,mt,false,'',(p,r,n)=>events.push([Array.from(p),r,n]));
+  assert.deepEqual(plainCalls,raw);
+  assert.deepEqual(Array.from(output.parts),zh);assert(!output.changed);
+  assert.equal(events[0][2],0);assert.equal(events.at(-1)[2],6);
+  assert(events.some(([p,r,n])=>!r&&n===3&&p[3]==='结'&&!p[4]));
+  six.translation=output;assert(C.sameTranslation(six));
+  assert.equal(await translator.translate(six,mt),output);assert.equal(plainCalls.length,6);
+  const demo=await translator.translate({id:'test',title:'Title',abstract:[]},mt,true,'test');
+  assert.deepEqual(Array.from(demo.parts),['题名']);assert.equal(plainCalls.length,7);
+  const two={...make('two'),abstract:[{text:'Findings 25'}]};
+  const fastMT={...mt,parallel:true};
+  let unblock;const starts=[],partial=[];
+  const delayed=mock(async(_,opts)=>{
+    const en=plainSource(opts);starts.push(en);
+    if(en==='Title')await new Promise(resolve=>{unblock=resolve});
+    return response(zh[raw.indexOf(en)]);
+  });
+  const first=delayed.translate(two,fastMT,false,'',(parts,_,n)=>partial.push([Array.from(parts),n]));
+  const again=delayed.translate(two,fastMT);await tick();
+  assert.deepEqual(starts,['Title','Findings 25']);
+  assert.deepEqual(partial.at(-1),[['',zh[3]],1]);assert(!two.translation);
+  unblock();const paired=await first;
+  assert.deepEqual(Array.from(paired.parts),[zh[0],zh[3]]);assert.equal(await again,paired);
+  const resumeCalls=[];let online=false;
+  const intermittent=mock(async(_,opts)=>{
+    const en=plainSource(opts);resumeCalls.push(en);
+    if(!online&&en==='Methods')return {text:part('断线前的半句')};
+    return response(zh[raw.indexOf(en)]);
+  });
+  const failed={...six,id:'interrupted',translation:null};
+  await assert.rejects(intermittent.translate(failed,mt,false,'',()=>{}),/中断/);
+  assert.deepEqual(resumeCalls,raw.slice(0,3));assert(!failed.translation);
+  assert(intermittent.canResume(failed,mt));
+  assert(!intermittent.canResume({...failed,title:'New title'},mt));
+  assert(!intermittent.canResume(failed,prefs));
+  online=true;const resumed=await intermittent.translate(failed,mt,true);
+  assert.deepEqual(Array.from(resumed.parts),zh);
+  assert.deepEqual(resumeCalls,[...raw.slice(0,3),...raw.slice(2)]);
+  assert(!intermittent.canResume(failed,mt));
+  let manual=0;
+  const generic=mock(async(_,opts)=>{
+    manual++;
+    if(manual===1)return response({s0:'题名',s2:'第二段'});
+    if(manual===2)return response({s0:'错误'});
+    assert.equal(plainSource(opts,prefs.model),'First section');return response('第一段');
+  });
+  await assert.rejects(generic.translate(example,prefs),/逐段重试/);
+  assert.equal(manual,2);assert(generic.canResume(example,prefs));
+  assert.deepEqual(Array.from((await generic.translate(example,prefs,true)).parts),valid);
+  assert.equal(manual,3);
+  for(const rejected of [response('  '),response('{"s0":"错位"}'),{text:part('半句')+finish('length')},Error('HTTP 429')]){
+    let attempts=0;
+    const noReplay=mock(async()=>{attempts++;if(rejected instanceof Error)throw rejected;return rejected});
+    await assert.rejects(noReplay.translate(two,mt));assert.equal(attempts,1);
+  }
+  console.log('PASS  Hunyuan-MT: native prompts / 2 and 6 sections / raw text SSE / reordering / memory-only retry / explicit manual fallback');
   const failOne=mock(async(_,opts)=>{
     const {segments,context_title}=JSON.parse(JSON.parse(opts.body).messages[1].content);
     if(context_title)throw Error('HTTP 429');
