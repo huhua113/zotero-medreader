@@ -16,11 +16,11 @@ MedReader 是一款独立开发的桌面插件，支持 **Zotero 10 和 11**。�
 
 ## 安装与升级
 
-1. 在 [最新发布页](https://github.com/huhua113/zotero-medreader/releases/latest) 的 **Assets** 中下载 [MedReader-1.5.0.xpi](https://github.com/huhua113/zotero-medreader/releases/download/v1.5.0/MedReader-1.5.0.xpi)，保留 `.xpi` 扩展名，无需解压。
+1. 在 [最新发布页](https://github.com/huhua113/zotero-medreader/releases/latest) 的 **Assets** 中下载 [MedReader-1.5.1.xpi](https://github.com/huhua113/zotero-medreader/releases/download/v1.5.1/MedReader-1.5.1.xpi)，保留 `.xpi` 扩展名，无需解压。
 2. 打开 Zotero，进入 **工具 → 插件**，点击齿轮菜单，选择 **从文件安装插件**，选中下载的 XPI。
 3. 点击 Zotero 右上角的 **PubMed 订阅**。使用 **返回文库** 或 Esc 回到文库。也可从 **工具 → MedReader · PubMed 订阅** 进入。
 
-升级到 Zotero 11 后，如果旧版 MedReader 被停用，请直接安装 1.5.0 的 XPI。沿用同一 Zotero 配置时会保留原订阅、检索式、阅读进度、本机译文和已保存的密钥。从 1.3.1 起，插件向 Zotero 提供本仓库的更新清单。Zotero 会根据插件更新设置检查 GitHub 上的版本。升级前可在阅读器设置中点“复制全部检索式”留一份备份。
+升级到 Zotero 11 后，如果旧版 MedReader 被停用，请直接安装 1.5.1 的 XPI。沿用同一 Zotero 配置时会保留原订阅、检索式、阅读进度、本机译文和已保存的密钥。从 1.3.1 起，插件向 Zotero 提供本仓库的更新清单。Zotero 会根据插件更新设置检查 GitHub 上的版本。升级前可在阅读器设置中点“复制全部检索式”留一份备份。
 
 ## 用一条 RSS 开始
 
@@ -49,7 +49,7 @@ MedReader 是一款独立开发的桌面插件，支持 **Zotero 10 和 11**。�
 
 **基础订阅和英文阅读无需填写 API 密钥。** 在 **Zotero 设置 → MedReader** 或阅读器的“设置”中按需配置。
 
-- **硅基流动** 用于翻译。填写自己的 API Key，获取模型列表并选择模型。翻译时会将文献题名和摘要发送给所选服务，可能产生费用。专业术语、剂量和统计结果请对照原文。
+- **硅基流动** 用于翻译。填写自己的 API Key，获取模型列表并选择模型。翻译时会将文献题名和摘要发送给所选服务，可能产生费用。若模型漏段或段落无法对齐，每组最多自动补译一次，补译也可能计费。专业术语、剂量和统计结果请对照原文。
 - **EasyScholar** 用于按期刊查询影响因子、JCR 和中科院分区。能否显示取决于数据覆盖、年份和账号权限。这两项服务的密钥都由 Zotero 本机密码管理器保存。
 - **跨电脑同步** 默认关闭。各台电脑登录同一 Zotero 账号并启用个人文库自动同步，再分别开启“随 Zotero 账号同步”。插件将订阅、检索式、侧栏顺序、图标、阅读状态及单条订阅计划写入个人文库中带 `MedReader-Sync-v1` 标签的笔记。笔记含可还原的研究主题和阅读记录，没有额外加密，请勿公开或移动到群组。密钥、译文和文献缓存各机独立保存。
 
@@ -73,6 +73,8 @@ node .\tests\icons.cjs
 构建程序会在仓库根目录输出 XPI。已有同名文件时，可通过 `-Destination` 指向另一个现有目录。可选的界面测试 `node .\tests\reader.cjs` 需要 Playwright 和 Chromium，可通过 `MEDREADER_BROWSER` 指定本机浏览器路径。测试使用模拟数据。
 
 ## 版本记录
+
+**1.5.1** 左栏未读数改用柔和的灰蓝色半粗体，归零后恢复普通灰色。翻译时按编号对应标题和摘要各段，漏段时自动补译。仍无法对齐时可在摘要上方点“重试翻译”。
 
 **1.5.0** 支持 Zotero 11 的多窗口与多个文库标签页。每个标签页可以独立阅读，星标、已读和译文共用。更新了硅基流动、EasyScholar 密钥的读写方式，继续支持 Zotero 10。已在 Windows 上用 Zotero 10.0.11 和 11.0 验证安装与升级。
 

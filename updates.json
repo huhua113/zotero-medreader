@@ -3,9 +3,9 @@
     "medreader@qk.local": {
       "updates": [
         {
-          "version": "1.5.0",
-          "update_link": "https://github.com/huhua113/zotero-medreader/releases/download/v1.5.0/MedReader-1.5.0.xpi",
-          "update_hash": "sha256:77f3bbbbae75917cad6a456b074a6b1fd2dc68d8c2c1bb4afbd3e4f628f6685e",
+          "version": "1.5.1",
+          "update_link": "https://github.com/huhua113/zotero-medreader/releases/download/v1.5.1/MedReader-1.5.1.xpi",
+          "update_hash": "sha256:d07e780a836d1e3fb008090957423bfe613758a1c58bf1b72110550cfd0bf665",
           "applications": {
             "zotero": {
               "strict_min_version": "10.0",

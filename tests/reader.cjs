@@ -73,6 +73,44 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
    window.S={root,view,db,io};
  },read('reader.css'));
  await page.waitForTimeout(450);
+ // Positive counts share one subtle style across query and RSS sources.
+ const sidebarState=await page.evaluate(()=>{
+   const {db,view}=S,snapshot={read:db.read,auto:db.prefs.auto};
+   db.prefs.auto=false;db.read=Object.fromEntries(Object.keys(db.papers).map(id=>[id,true]));
+   delete db.read['99008320'];view.reload();return snapshot;
+ });
+ const numberStyle=loc=>loc.evaluate(el=>{
+   const s=getComputedStyle(el);
+   return [el.textContent,s.color,Number(s.fontWeight),el.classList.contains('has-unread')];
+ });
+ const selectedCount=page.locator('.sub-row.current .sub-link b');
+ const rssCount=page.locator('.sub-row[data-group="rss"] .sub-link b');
+ for(const [colorScheme,tint,neutral] of [['light','rgb(62, 107, 146)','rgb(100, 116, 138)'],['dark','rgb(145, 185, 221)','rgb(172, 186, 206)']]){
+   await page.emulateMedia({colorScheme});
+   assert.deepEqual(await numberStyle(selectedCount),['1',tint,600,true]);
+   assert.deepEqual(await numberStyle(rssCount.first()),['1',tint,600,true]);
+   assert.deepEqual(await numberStyle(rssCount.nth(1)),['0',neutral,400,false]);
+   await page.locator('.entry[data-id="99008320"]').click();
+   assert.deepEqual(await numberStyle(selectedCount),['0',neutral,400,false]);
+   assert.deepEqual(await numberStyle(rssCount.first()),['0',neutral,400,false]);
+   await page.locator('[data-act=read]').first().click();
+   assert.deepEqual(await numberStyle(rssCount.first()),['1',tint,600,true]);
+ }
+ await page.emulateMedia({colorScheme:'light'});
+ await page.evaluate(()=>{
+   const {db,view,io}=S,src=db.sources.filter(s=>s.kind==='rss');
+   io.imports=new Set([src[0].id]);src[2].error='offline';view.reload();
+ });
+ assert.equal(await rssCount.first().textContent(),'…');
+ assert.equal(await rssCount.nth(2).textContent(),'!');
+ assert.equal(await page.locator('.sub-row[data-group="rss"] .has-unread').count(),0);
+ await page.locator('.sub-row.current .sub-link').click();
+ await page.evaluate(snapshot=>{
+   const {db,io,view}=S;
+   delete io.imports;delete db.sources.filter(s=>s.kind==='rss')[2].error;
+   db.read=snapshot.read;db.prefs.auto=snapshot.auto;view.reload();
+ },sidebarState);
+ console.log('SIDEBAR: LIGHT AND DARK, SELECTED, UNREAD TO ZERO, MARK UNREAD, UPDATE AND ERROR PASSED');
  for(const [w,h] of [[1510,978],[1120,828],[860,755],[692,712]]){
   await page.setViewportSize({width:w,height:h});await page.waitForTimeout(130);
   const check=await page.evaluate(()=>{const {root}=window.S;const q=k=>root.querySelector(k);return {cols:getComputedStyle(q('#reader')).gridTemplateColumns,over:['#side','main','#stream','#right','#article-scroll','.entry','.entry-title','.side-top'].map(k=>{const e=q(k);return [k,e.scrollWidth-e.clientWidth]}).filter(([k,n])=>n>1),height:q('.side-top').clientHeight,title:q('article h1').textContent===q('.entry-title').textContent}});
@@ -107,6 +145,7 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
    io.api.translate=(p,prefs,force,key,progress)=>new Promise((resolve,reject)=>{
      attempts++;const source=MedCore.translationSource(p);
      window.draft=()=>progress(['试译标题','包含 <em>原文</em> 的第一句']);
+     window.repair=()=>progress(['试译标题',''],true);
      window.finish=()=>resolve({source,provider:'演示',parts:['完整标题',...p.abstract.map((_,i)=>'译文 '+i)]});
      window.interrupt=()=>reject(Error('模拟中断'));
    });
@@ -116,6 +155,12 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
  assert.equal(await page.locator('article h1').textContent(),'试译标题');
  assert.equal(await page.locator('.segment p[lang=zh-CN]').first().textContent(),'包含 <em>原文</em> 的第一句');
  assert.equal(await page.locator('.segment p em').count(),0);
+ await page.evaluate(()=>repair());
+ assert.equal(await badge.textContent(),'翻译中');
+ assert(await page.locator('article .notice[role=status]').textContent().then(t=>t.includes('正在补译')));
+ assert.equal(await page.locator('.segment p[lang=zh-CN]:visible').count(),0);
+ assert(await page.locator('.segment .original').first().isVisible());
+ await page.evaluate(()=>draft());
  assert.equal(await page.evaluate(id=>!!S.db.papers[id].translation,heldID),false);
  await click('mode-en');await page.evaluate(()=>draft());
  assert.equal(await page.locator('article [data-part]').count(),0);
@@ -133,7 +178,9 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
  assert.equal(await badge.textContent(),'');
  await click('mode-pair');await page.evaluate(()=>{draft();interrupt()});
  assert.equal(await badge.textContent(),'翻译失败');assert.equal(await page.locator('article [data-part]').count(),0);
- await click('mode-pair');await page.evaluate(id=>{S.db.papers[id].title+=' new';S.view.reload();finish()},heldID);
+ await click('redo');assert.equal(await badge.textContent(),'翻译中');
+ assert.equal(await page.locator('[data-act=redo]').count(),0);
+ await page.evaluate(id=>{S.db.papers[id].title+=' new';S.view.reload();finish()},heldID);
  assert.equal(await badge.textContent(),'');assert.equal(await page.evaluate(id=>MedCore.sameTranslation(S.db.papers[id]),heldID),false);
  await page.evaluate(id=>{
    const {db,io,view}=S,p=db.papers[id];
@@ -193,6 +240,8 @@ const read=p=>fs.readFileSync(path.resolve(__dirname,'../src',p),'utf8');
  await click('plan-update');await page.waitForTimeout(180);
  const currentPlan=await page.evaluate(()=>window.updateLog[0]);assert.deepEqual(currentPlan,{minutes:45,limit:17,startup:true});
  await openMenu();assert((await page.locator('.menu-title').textContent()).includes('45 分钟'));await click('switch-source');
+ assert.equal(await target.locator('.sub-link b').textContent(),'Ⅱ');
+ assert.equal(await target.locator('.sub-link b.has-unread').count(),0);
  await openMenu();assert((await page.locator('.menu-title').textContent()).includes('仅手动'));await click('update-now');
  await openMenu();await click('switch-source');await openMenu();await click('schedule');
  assert.equal(await page.locator('#source-limit').inputValue(),'17');await page.locator('#source-interval').selectOption('inherit');await page.locator('#source-limit').fill('');

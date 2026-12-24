@@ -215,12 +215,14 @@ var MedReader=function(win,root,C,io,css){
     const header=`<div class="kicker spread"><span>${k==='query'?'检索式订阅':'PubMed RSS'}</span>${sources.length?action('arrange',editing?'完成':'整理','','link',k,'调整图标和顺序'):''}</div>`;
     if(!sources.length)return header+action(k,'新建'+(k==='rss'?' RSS':'检索式'),'plus','quiet muted small');
     return header+(editing?'<div class="sort-note">拖动排序，点图标可更换</div>':'')+sources.map((s,i)=>{
-      const n=s.ids.filter(id=>!db.read[id]).length,kind=C.sourceIcon(db,s);
+      const kind=C.sourceIcon(db,s),paused=!C.scheduleOf(s,db.prefs).minutes;
+      const value=io.imports?.has(s.id)||updating.has(s.id)?'…':s.error?'!':paused?'Ⅱ':s.ids.filter(id=>!db.read[id]).length;
+      const badgeClass=value==='!'?'bad':typeof value==='number'&&value>0?'has-unread':'';
       const step=(dir,label,limit)=>`<button type="button" class="quiet move-btn ${dir}" data-act="move-${dir}" data-id="${s.id}" aria-label="${label}" title="${label}" ${limit?'disabled':''}>${icon('down')}</button>`;
       return `<div class="sub-row ${s.id===scope?'current':''}" data-source="${s.id}" data-group="${k}" draggable="true">
       <button type="button" data-act="choose-icon" class="symbol" data-id="${s.id}" title="更换图标 · ${E(s.name)}" aria-label="更换图标 · ${E(s.name)}">${symbol(s,kind)}</button>
-      <button type="button" class="sub-link" title="${E(s.name+(!C.scheduleOf(s,db.prefs).minutes?' · 已暂停':'')+' · 右键设置或取消订阅，拖动排序')}" data-act="scope" data-id="${s.id}"><span>${E(s.name)}</span>
-      ${editing?'':`<b class="${s.error?'bad':''}">${io.imports?.has(s.id)||updating.has(s.id)?'…':s.error?'!':!C.scheduleOf(s,db.prefs).minutes?'Ⅱ':n}</b>`}</button>
+      <button type="button" class="sub-link" title="${E(s.name+(paused?' · 已暂停':'')+' · 右键设置或取消订阅，拖动排序')}" data-act="scope" data-id="${s.id}"><span>${E(s.name)}</span>
+      ${editing?'':`<b class="${badgeClass}" ${typeof value==='number'?`title="${value} 篇未读"`:''}>${value}</b>`}</button>
       ${editing?step('up','上移',!i)+step('down','下移',i===sources.length-1):''}</div>`;
     }).join('');
   }
@@ -565,8 +567,8 @@ var MedReader=function(win,root,C,io,css){
         <button role="switch" title="点击文献自动翻译" aria-label="自动翻译摘要" aria-checked="${!!db.prefs.auto}" class="switch" data-act="auto"></button><span class="auto-label">自动翻译</span></div>
         <div class="tabs modes">${modesBar}</div></div>
       ${p.partial?`<div class="notice warn">RSS 摘要可能不全。${action('reload-paper','补全摘要','reload','link',id)}</div>`:''}
-      ${job?'<div class="notice" role="status">正在翻译 · 译文尚未完成，请对照原文</div>':''}
-      ${translationError(p)?`<div class="notice warn">${E(translationError(p))} ${action('settings','翻译设置','','link')}</div>`:''}
+      ${job?`<div class="notice" role="status">${job.repairing?'正在补译未对齐的段落':'正在翻译'} · 译文尚未完成，请对照原文</div>`:''}
+      ${translationError(p)?`<div class="notice warn">${E(translationError(p))} ${!t?action('redo','重试翻译','','link',id):''} ${action('settings','翻译设置','','link')}</div>`:''}
       ${t&&!job&&mode!=='en'?`<div class="translation-note">机器翻译 · ${E(t.provider)}${t.changed?' · 数字格式或数值有变化，请对照原文核实':''} ${action('redo','重新翻译','','link',id)}</div>`:''}
       ${abstract(p,mode,t)}
       <div class="credit spread">${action('policies','NCBI 使用条款与版权声明','','link')}${action('pub','PubMed 原文','send','link',id)}</div>`;
@@ -753,9 +755,11 @@ var MedReader=function(win,root,C,io,css){
     jobs.set(id,job);notifyTranslation(id);
     let message='',complete=false;
     try{
-      const translation=await api.translate(p,db.prefs,force,'',parts=>{
+      const translation=await api.translate(p,db.prefs,force,'',(parts,repairing=false)=>{
         if(jobs.get(id)!==job)return;
-        job.parts=parts;notifyTranslation(id,true);
+        // Drop any draft that the final segment check could not confirm.
+        const reset=!!job.repairing!==repairing||job.parts.some((part,i)=>part&&!parts[i]);
+        job.parts=parts;job.repairing=repairing;notifyTranslation(id,!reset);
       });
       const current=db.papers[id];
       if(!current||translationJob(current)!==job)return;
@@ -951,7 +955,7 @@ var MedReader=function(win,root,C,io,css){
       <p class="help">获取模型只验证连接。试译会发送一条固定英文例句。正式翻译时发送标题和摘要，按所选模型计费。启用后点开文献即发送标题和摘要，快速切换时仅提交停留的文献。</p>
       <label class="bar"><input type="checkbox" id="auto" ${p.auto?'checked':''}>点开文献自动翻译（可能计费）</label>
       <label class="bar"><input type="checkbox" id="parallel" ${p.parallel?'checked':''}>长摘要并行翻译</label>
-      <p class="help">对适合分段的长摘要同时发送两次请求，可能增加费用。单段摘要仍逐步显示译文。</p>
+      <p class="help">启用后，适合分段的长摘要会同时发送两组请求。无论是否并行，遇到分段不匹配时每组最多自动补译一次，可能增加费用。</p>
       <label class="field"><span>默认译文显示</span><select id="translation-mode">${[['stack','上下双语'],['pair','左右双语'],['zh','中文']].map(a=>option(...a,p.mode||'stack')).join('')}</select></label>
       ${syncSection()}
       <div class="config-title spread">阅读偏好${action('copy-all','复制全部检索式','copy','link')}</div><div class="columns">
@@ -1134,7 +1138,7 @@ var MedReader=function(win,root,C,io,css){
       for(const item of a)db.read[item.id]=true;await persist();content();return;
     }
     if(act==='rank'&&p){failedRanks.delete(journalKey(p));toast('正在查询期刊指标…');return readMetric(p,true)}
-    if(act==='redo')return showMode(id,modes.get(id)||'zh',true);
+    if(act==='redo')return showMode(id,modes.get(id)==='en'?db.prefs.mode||'stack':modes.get(id)||'zh',true);
     if(act==='align'){const el=b.closest('section').querySelector('.original');el.hidden=!el.hidden;return}
     if(act==='star'||act==='read'){
       const store=act==='star'?db.stars:db.read;
